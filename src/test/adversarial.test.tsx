@@ -141,7 +141,10 @@ describe('Adversarial Coverage Tests', () => {
     // 3. Try to access the chat page directly
     renderApp(`/chat/${booking.id}`);
 
-    const chatHeading = screen.queryByText(/Chatting with/i) || screen.queryByText(/-এর সাথে কথোপকথন/i) || screen.queryByText(/Chat/i);
+    // /Chat/i alone also matched "Chattogram" in the rider's trip card on the
+    // page the closed chat redirects to; check for the chat UI itself.
+    const chatHeading = screen.queryByText(/Chatting with/i) || screen.queryByText(/-এর সাথে কথোপকথন/i);
     expect(chatHeading).toBeNull();
+    expect(screen.queryByPlaceholderText(/Type a message/i)).toBeNull();
   });
 });

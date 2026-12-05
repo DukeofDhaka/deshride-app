@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import type { AppNotification } from "../lib/store";
-import { dataVersion, getRide, markNotificationsRead, myNotifications, useStoreValue } from "../lib/store";
+import { dataVersion, getBooking, getProfile, getRide, markNotificationsRead, myNotifications, useStoreValue } from "../lib/store";
 import { useTranslation } from "../i18n";
 import { Icon, type IconName } from "../components/Icons";
 
@@ -23,16 +23,26 @@ const ICONS: Record<AppNotification["kind"], IconName> = {
 
 function linkFor(n: AppNotification): string {
   switch (n.kind) {
-    case "requestNew":
-    case "ratePassengers":
-    case "bookingCancelled":
+    // Rider-side updates open that trip's own page.
+    case "requestSent":
+    case "bookingConfirmed":
+    case "requestAccepted":
     case "rateTrip":
     case "requestExpired":
     case "requestDeclined":
     case "rideCancelled":
-      return "/rides";
+      return n.bookingId ? `/booking/${n.bookingId}` : "/rides?tab=riding";
+    case "tripTomorrow":
+      // Both sides get this one; the driver's copy has no trip page of its own.
+      return n.bookingId && getBooking(n.bookingId)?.guestId === getProfile().id
+        ? `/booking/${n.bookingId}`
+        : n.rideId ? `/ride/${n.rideId}` : "/rides";
+    case "requestNew":
+    case "ratePassengers":
+    case "bookingCancelled":
+      return "/rides?tab=driving";
     case "seatOffer":
-      return "/rides";
+      return "/rides?tab=riding";
     default:
       return n.rideId ? `/ride/${n.rideId}` : "/rides";
   }
