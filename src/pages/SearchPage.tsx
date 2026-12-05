@@ -256,9 +256,13 @@ export function SearchPage() {
           {leavingFrom.length > 0 && (
             <div className="stack">
               <h2 className="day-heading">{t("otherRidesFrom", { from: fromDistrict ?? "" })}</h2>
-              {leavingFrom.map((ride) => (
-                <RideCard key={ride.id} ride={ride} />
-              ))}
+              {leavingFrom.map((ride) => {
+                // Keep the rider's own pickup when the ride only passes through it.
+                const idx = routeIndices(ride, fromDistrict);
+                const segment = idx ? { ...idx, farePerSeat: segmentFare(ride, idx.pickupIdx, idx.dropoffIdx) } : undefined;
+                const query = createSearchParams({ from: fromDistrict ?? "" }).toString();
+                return <RideCard key={ride.id} ride={ride} segment={segment} query={query} />;
+              })}
             </div>
           )}
 
