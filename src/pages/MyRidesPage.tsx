@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
+import { StarPicker } from "../components/StarPicker";
+import { useTimeLeft } from "../hooks/useTimeLeft";
 import { flushSync } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Booking, Ride } from "../types";
 import { getPaymentMethod } from "../data/paymentMethods";
 import { formatBDT } from "../lib/geo";
 import {
   acceptedBookings,
   bookingFare,
-  cancelMyBooking,
   cancelRide,
   cancelRideSeries,
   closeRideRequest,
   completeRide,
-  confirmReleaseAndRate,
   getProfile,
   getRide,
   myBookings,
@@ -21,7 +21,6 @@ import {
   passengerRating,
   pendingRequests,
   ratePassenger,
-  refundPolicy,
   reportNoShow,
   seatsLeft,
   updateBookingStatus,
@@ -45,30 +44,6 @@ function formatDeparture(iso: string, language: string): string {
   });
 }
 
-function StarPicker({ onRate }: { onRate: (stars: number) => void }) {
-  const [hover, setHover] = useState(0);
-  const { t } = useTranslation();
-  return (
-    <span className="stars" role="radiogroup" aria-label={t("ratingLabel")}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          className={`stars__btn${hover >= n ? " stars__btn--lit" : ""}`}
-          onMouseEnter={() => setHover(n)}
-          onMouseLeave={() => setHover(0)}
-          onFocus={() => setHover(n)}
-          onBlur={() => setHover(0)}
-          onClick={() => onRate(n)}
-          aria-label={t("starsLabel", { n })}
-        >
-          ★
-        </button>
-      ))}
-    </span>
-  );
-}
-
 function paymentLabel(methodId: string, t: (key: string) => string): string {
   const method = getPaymentMethod(methodId);
   return method.labelKey ? t(method.labelKey) : method.label;
@@ -81,21 +56,6 @@ function segmentLabel(b: Booking, ride: Ride): string | null {
 }
 
 // Time left on an unanswered request: "11h 59m" / "১১ ঘ. ৫৯ মি.".
-function useTimeLeft() {
-  const { language } = useTranslation();
-  return (iso?: string) => {
-    if (!iso) return null;
-    const mins = Math.max(0, Math.floor((Date.parse(iso) - Date.now()) / 60000));
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    if (language === "bn") {
-      const bn = (n: number) => n.toLocaleString("bn-BD");
-      return h > 0 ? `${bn(h)} ঘ. ${bn(m)} মি.` : `${bn(m)} মি.`;
-    }
-    return h > 0 ? `${h}h ${m}m` : `${m} min`;
-  };
-}
-
 function GuestRating({ guestId }: { guestId: string }) {
   const { t } = useTranslation();
   const r = passengerRating(guestId);
@@ -281,6 +241,77 @@ function DrivingRide({
   );
 }
 
+function TripRow({
+  booking,
+  ride,
+  timeLeft
+}: {
+  booking: Booking;
+  ride: Ride;
+  timeLeft: (iso?: string) => string | null;
+}) {
+  const { language, t } = useTranslation();
+  const lang = language === "bn" ? "bn" : "en";
+  const locale = language === "bn" ? "bn-BD" : "en-GB";
+  const dep = new Date(ride.departure);
+  const fare = bookingFare(booking, ride);
+  const seg = segmentLabel(booking, ride);
+  const tone =
+    booking.status === "accepted" ? "good" : booking.status === "pending" ? "wait" : "muted";
+  const label =
+    booking.payStatus === "releasing"
+      ? t("rateNowChip")
+      : booking.payStatus === "released"
+        ? t("completedChip")
+        : booking.status === "pending"
+          ? t("waitingForDriver")
+          : booking.status === "accepted"
+            ? t("confirmed")
+            : booking.status === "expired"
+              ? t("expiredChip")
+              : t("notAccepted");
+  return (
+    <div className={`trip-row trip-row--${tone}`}>
+      <Link className="trip-row__main" to={`/booking/${booking.id}`}>
+        <span className="trip-row__date" aria-hidden="true">
+          <b>{dep.toLocaleDateString(locale, { day: "numeric" })}</b>
+          <small>{dep.toLocaleDateString(locale, { month: "short" })}</small>
+        </span>
+        <span className="trip-row__body">
+          <strong>{seg ?? `${ride.from.name} → ${ride.to.name}`}</strong>
+          <span>
+            {formatDeparture(ride.departure, language)} · {t("seatsCount", { count: booking.seats })} ·{" "}
+            {formatBDT(fare * booking.seats, lang)}
+          </span>
+          {booking.status === "pending" && booking.expiresAt ? (
+            <span className="request-meta">
+              <Icon name="clock" size={13} /> {t("driverHasUntil", { left: timeLeft(booking.expiresAt) ?? "" })}
+            </span>
+          ) : (
+            <span className="request-meta">
+              {t("driverPrefix")} {ride.driver.name}
+              {booking.payStatus === "held" && t("fareHeld")}
+              {booking.payStatus === "refunded" &&
+                t("refunded", { pct: booking.refundPct && booking.refundPct < 100 ? `${booking.refundPct}% ` : "" })}
+            </span>
+          )}
+        </span>
+        <span className={`chip chip--${tone}`}>{label}</span>
+      </Link>
+      {ride.status === "active" && booking.status === "accepted" && booking.payStatus === "held" && (
+        <div className="trip-row__actions">
+          <Link className="primary-button" to={`/chat/${booking.id}`}>
+            <Icon name="chat" size={16} /> {t("message")}
+          </Link>
+          <Link className="secondary-link" to={`/booking/${booking.id}`}>
+            {t("tripDetails")} →
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MyRidesPage() {
   const { language, t } = useTranslation();
   const lang = language === "bn" ? "bn" : "en";
@@ -304,6 +335,34 @@ export function MyRidesPage() {
   const requested = myBookings().filter((b) => getRide(b.rideId)?.driver.id !== me);
   const seatRequests = myRideRequests();
 
+  // Riding first: most people open this tab to check a trip they booked.
+  // Drivers with requests waiting land on Driving, where the action is.
+  const [params, setParams] = useSearchParams();
+  const needsAnswer = driving.some((r) => r.status === "active" && pendingRequests(r.id).length > 0);
+  const tabParam = params.get("tab");
+  const tab: "riding" | "driving" =
+    tabParam === "riding" || tabParam === "driving"
+      ? tabParam
+      : needsAnswer || (requested.length === 0 && driving.length > 0)
+        ? "driving"
+        : "riding";
+  const setTab = (next: "riding" | "driving") => setParams({ tab: next }, { replace: true });
+
+  const withRide = requested
+    .map((booking) => ({ booking, ride: getRide(booking.rideId) }))
+    .filter((x): x is { booking: Booking; ride: Ride } => Boolean(x.ride));
+  const isUpcoming = ({ booking, ride }: { booking: Booking; ride: Ride }) =>
+    (booking.status === "pending" || booking.status === "accepted") &&
+    ride.status === "active" &&
+    Date.now() < Date.parse(ride.departure) + 12 * 3600 * 1000 &&
+    booking.payStatus !== "releasing" &&
+    booking.payStatus !== "released";
+  const upcoming = withRide
+    .filter(isUpcoming)
+    .sort((a, b) => a.ride.departure.localeCompare(b.ride.departure));
+  const past = withRide.filter((x) => !isUpcoming(x));
+  const toRate = withRide.filter(({ booking }) => booking.payStatus === "releasing" && !booking.noShow);
+
   // Group rides posted as a repeating series under one heading.
   const singles = driving.filter((r) => !r.seriesId);
   const series = new Map<string, Ride[]>();
@@ -318,8 +377,32 @@ export function MyRidesPage() {
         <p>{t("myRidesSubtitle")}</p>
       </div>
 
+      <div className="seg-tabs" role="tablist" aria-label={t("myRidesTitle")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "riding"}
+          className={`seg-tabs__tab${tab === "riding" ? " seg-tabs__tab--active" : ""}`}
+          onClick={() => setTab("riding")}
+        >
+          <Icon name="ticket" size={16} /> {t("ridingTab")}
+          {upcoming.length + toRate.length > 0 && <span className="seg-tabs__count">{(upcoming.length + toRate.length).toLocaleString(language === "bn" ? "bn-BD" : "en")}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "driving"}
+          className={`seg-tabs__tab${tab === "driving" ? " seg-tabs__tab--active" : ""}`}
+          onClick={() => setTab("driving")}
+        >
+          <Icon name="car" size={16} /> {t("drivingTab")}
+          {needsAnswer && <i className="seg-tabs__dot" aria-label={t("requestsWaiting")} />}
+        </button>
+      </div>
+
       {error && <div className="banner banner--warn">{error}</div>}
 
+      {tab === "driving" && (
       <div className="detail-panel">
         <div className="series-head">
           <h2>{t("drivingSection")}</h2>
@@ -361,127 +444,61 @@ export function MyRidesPage() {
           ))}
         </div>
       </div>
+      )}
 
-      <div className="detail-panel">
-        <h2>{t("ridingSection")}</h2>
-        {requested.length === 0 && (
-          <p className="detail-note">
-            {t("noBookings")} <Link className="secondary-link" to="/">{t("findRideLink")}</Link>
-          </p>
-        )}
-        <div className="stack">
-          {requested.map((booking) => {
-            const ride = getRide(booking.rideId);
-            if (!ride) return null;
-            const policy = refundPolicy(ride.departure);
-            const fare = bookingFare(booking, ride);
-            const departed = Date.now() >= Date.parse(ride.departure);
-            const seg = segmentLabel(booking, ride);
-            const hasMoney = ["held", "releasing", "released", "refunded"].includes(booking.payStatus);
-            return (
-              <div key={booking.id} className="manage-card">
-                <div className="manage-card__head">
-                  <div>
-                    <strong>{seg ?? `${ride.from.name} → ${ride.to.name}`}</strong>
-                    <span>
-                      {formatDeparture(ride.departure, language)} · {t("seatsCount", { count: booking.seats })} ·{" "}
-                      {formatBDT(fare * booking.seats, lang)}
-                      {booking.payStatus === "held" && t("fareHeld")}
-                      {booking.payStatus === "releasing" && t("fareReleasing")}
-                      {booking.payStatus === "released" && t("fareReleased")}
-                      {booking.payStatus === "refunded" &&
-                        t("refunded", { pct: booking.refundPct && booking.refundPct < 100 ? `${booking.refundPct}% ` : "" })}
-                    </span>
-                    {booking.status === "accepted" && (
-                      <span>
-                        {t("driverPrefix")} {ride.driver.name}
-                      </span>
-                    )}
-                    {booking.status === "pending" && booking.expiresAt && (
-                      <span className="request-meta">
-                        <Icon name="clock" size={13} /> {t("driverHasUntil", { left: timeLeft(booking.expiresAt) ?? "" })}
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className={`chip ${
-                      booking.status === "accepted"
-                        ? "chip--good"
-                        : booking.status === "pending"
-                          ? "chip--wait"
-                          : "chip--muted"
-                    }`}
-                  >
-                    {booking.status === "pending"
-                      ? t("waitingForDriver")
-                      : booking.status === "accepted"
-                        ? t("confirmed")
-                        : booking.status === "expired"
-                          ? t("expiredChip")
-                          : t("notAccepted")}
-                  </span>
-                </div>
-                <div className="manage-card__actions">
-                  <Link className="secondary-link" to={`/ride/${ride.id}`}>
-                    {t("viewRide")}
-                  </Link>
-                  {hasMoney && (
-                    <Link className="secondary-link" to={`/receipt/${booking.id}`}>
-                      <Icon name="receipt" size={15} /> {t("receipt")}
-                    </Link>
-                  )}
-                  {booking.payStatus === "releasing" && !booking.noShow && (
-                    <span className="rate-release">
-                      <span className="detail-note">{t("confirmAndRate")}</span>
-                      <StarPicker onRate={(stars) => confirmReleaseAndRate(booking.id, stars)} />
-                    </span>
-                  )}
-                  {booking.rating && <span className="chip chip--muted">{t("youRated", { stars: booking.rating })}</span>}
-                  {ride.status === "active" && booking.status === "accepted" && (
-                    <Link className="primary-button" to={`/chat/${booking.id}`}>
-                      {t("message")}
-                    </Link>
-                  )}
-                  {booking.status === "accepted" &&
-                    departed &&
-                    !booking.noShow &&
-                    (booking.payStatus === "held" || booking.payStatus === "releasing") && (
-                      <button
-                        type="button"
-                        className="ghost-button"
-                        onClick={() => setError(reportNoShow(booking.id, "driver"))}
-                      >
-                        {t("driverNoShow")}
-                      </button>
-                    )}
-                  {(booking.status === "pending" ||
-                    (booking.status === "accepted" && booking.payStatus === "held" && !departed)) && (
-                    <button
-                      type="button"
-                      className="ghost-button ghost-button--danger"
-                      title={booking.payStatus === "held" ? t(policy.labelKey) : undefined}
-                      onClick={() => {
-                        cancelMyBooking(booking.id);
-                      }}
-                    >
-                      {t("cancelRequest")}
-                      {booking.payStatus === "held" ? ` (${t(policy.labelKey)})` : ""}
-                    </button>
-                  )}
-                  {booking.status === "expired" && (
-                    <Link className="secondary-link" to={`/results?from=${encodeURIComponent(ride.from.district)}&to=${encodeURIComponent(ride.to.district)}`}>
-                      {t("findAnotherRide")}
-                    </Link>
-                  )}
-                  <ReportButton targetId={ride.driver.id} targetName={ride.driver.name} bookingId={booking.id} compact />
-                </div>
+      {tab === "riding" && (
+        <>
+          {toRate.map(({ booking, ride }) => (
+            <Link key={booking.id} className="rate-callout" to={`/booking/${booking.id}`}>
+              <span className="rate-callout__stars" aria-hidden="true">★★★★★</span>
+              <span>
+                <strong>{t("rateCalloutTitle", { driver: ride.driver.name.split(" ")[0] })}</strong>
+                <small>
+                  {ride.from.name} → {ride.to.name}
+                </small>
+              </span>
+              <Icon name="back" size={18} className="icon icon--flip" />
+            </Link>
+          ))}
+
+          {requested.length === 0 && seatRequests.length === 0 && (
+            <div className="empty-state empty-state--rider">
+              <span className="empty-state__icon" aria-hidden="true">
+                <Icon name="ticket" size={30} />
+              </span>
+              <h2>{t("noTripsTitle")}</h2>
+              <p>{t("noTripsBody")}</p>
+              <Link className="cta-button" to="/">
+                <Icon name="search" size={18} /> {t("findRide")}
+              </Link>
+            </div>
+          )}
+
+          {upcoming.length > 0 && (
+            <div className="detail-panel">
+              <h2>{t("upcomingTrips")}</h2>
+              <div className="stack">
+                {upcoming.map(({ booking, ride }) => (
+                  <TripRow key={booking.id} booking={booking} ride={ride} timeLeft={timeLeft} />
+                ))}
               </div>
-            );
-          })}
-        </div>
-      </div>
+            </div>
+          )}
 
-      {seatRequests.length > 0 && (
+          {past.length > 0 && (
+            <div className="detail-panel">
+              <h2>{t("pastTrips")}</h2>
+              <div className="stack">
+                {past.map(({ booking, ride }) => (
+                  <TripRow key={booking.id} booking={booking} ride={ride} timeLeft={timeLeft} />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "riding" && seatRequests.length > 0 && (
         <div className="detail-panel">
           <h2>{t("mySeatRequests")}</h2>
           <div className="stack">

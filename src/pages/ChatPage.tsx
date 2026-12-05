@@ -45,7 +45,9 @@ export function ChatPage() {
     ride.status !== "active" ||
     (profile.id !== booking.guestId && profile.id !== ride.driver.id)
   ) {
-    return <Navigate to="/" replace />;
+    // A rider whose chat has closed (trip done, cancelled) lands on that trip.
+    const toTrip = booking && ride && profile.id === booking.guestId && profile.id !== ride.driver.id;
+    return <Navigate to={toTrip ? `/booking/${booking.id}` : "/"} replace />;
   }
 
   const messages = getMessages(booking.id);

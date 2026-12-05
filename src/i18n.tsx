@@ -67,7 +67,7 @@ const translations: Record<Language, Record<string, string>> = {
     msgPlaceholder: 'যেমন: আমার একটা বড় ব্যাগ আছে, মহাখালী থেকে উঠবো…',
     instantBook: 'ইনস্টান্ট বুক ⚡',
     instantBookHint: 'রিকোয়েস্ট নয় — সাথে সাথেই সিট কনফার্ম।',
-    bookNow: 'এখনই বুক করুন ⚡',
+    bookNow: 'এখনই বুক করুন',
     requestToBook: 'বুকিং রিকোয়েস্ট পাঠান',
     confirmAndRate: 'ট্রিপ কেমন ছিল? রেটিং দিয়ে পেমেন্ট রিলিজ করুন',
     releaseNow: 'রিলিজ করুন',
@@ -259,7 +259,7 @@ const translations: Record<Language, Record<string, string>> = {
     upcomingRides: 'আসন্ন রাইড',
     seeAllRides: 'সব রাইড দেখুন →',
     noUpcoming: 'এখনো কোনো রাইড নেই — প্রথম রাইডটি আপনিই দিন।',
-    instantOnly: 'শুধু ইনস্টান্ট বুক ⚡',
+    instantOnly: 'শুধু ইনস্টান্ট বুক',
     sortBy: 'সাজান',
     sortEarliest: 'সবচেয়ে আগে',
     sortCheapest: 'সবচেয়ে সস্তা',
@@ -321,7 +321,7 @@ const translations: Record<Language, Record<string, string>> = {
     msgPlaceholder: 'Example: I have one large bag and will board from Mohakhali...',
     instantBook: 'Instant book ⚡',
     instantBookHint: 'No request needed — seat confirms instantly.',
-    bookNow: 'Book now ⚡',
+    bookNow: 'Book now',
     requestToBook: 'Request to book',
     confirmAndRate: 'How was the trip? Rate it and release payment',
     releaseNow: 'Release now',
@@ -513,7 +513,7 @@ const translations: Record<Language, Record<string, string>> = {
     upcomingRides: 'Upcoming rides',
     seeAllRides: 'See all rides →',
     noUpcoming: 'No rides yet — be the first to post one.',
-    instantOnly: 'Instant Book only ⚡',
+    instantOnly: 'Instant Book only',
     sortBy: 'Sort',
     sortEarliest: 'Earliest',
     sortCheapest: 'Cheapest',
@@ -558,10 +558,16 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   };
 
   const t = (key: string, values?: Record<string, string | number>) => {
-    const template = translations[language][key] || translations.en[key] || key;
+    // English singulars: a "<key>_one" entry wins when count is 1.
+    const one = values?.count === 1 ? translations[language][`${key}_one`] : undefined;
+    const template = one || translations[language][key] || translations.en[key] || key;
     if (!values) return template;
     return Object.entries(values).reduce(
-      (text, [name, value]) => text.split(`{${name}}`).join(String(value)),
+      // Counts read in Bangla digits in Bangla ("৩টি সিট", not "3টি সিট").
+      (text, [name, value]) =>
+        text
+          .split(`{${name}}`)
+          .join(typeof value === 'number' && language === 'bn' ? value.toLocaleString('bn-BD', { useGrouping: false }) : String(value)),
       template
     );
   };

@@ -26,6 +26,11 @@ Payments are still simulated: escrow states are enforced, but no money moves yet
   seat count, filter to Instant Book, and set a **ride alert** for a route.
 - **Seat requests:** riders post "I need 2 seats Dhaka → Rajshahi on
   Friday" and drivers on that route can offer a ride.
+- **Trip page:** every booking has one page for its whole life — the
+  confirmation right after booking, a four-step status tracker, chat, share
+  trip and 999, cancellation with the refund shown first, and rating the
+  driver once the trip is done. My rides splits into Riding and Driving, and
+  the home screen pins your next trip.
 - **Book:** use Instant Book or send a request. A driver has 12 hours (or until
   departure, if sooner) to answer before the request expires. Riders pay with
   bKash, Nagad or card into escrow, and every booking gets a receipt.
