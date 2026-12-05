@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// Groovy would read `versionCode (x).toInteger()` as a call on versionCode's
+// result, so the values are worked out here first.
+def deshrideVersionCode = (System.getenv("DESHRIDE_VERSION_CODE") ?: "1") as Integer
+def deshrideVersionName = System.getenv("DESHRIDE_VERSION_NAME") ?: "0.1.0"
+
 android {
     namespace = "com.deshride.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -8,8 +13,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI passes the run number so every uploaded bundle gets a higher code.
-        versionCode (System.getenv("DESHRIDE_VERSION_CODE") ?: "1").toInteger()
-        versionName System.getenv("DESHRIDE_VERSION_NAME") ?: "0.1.0"
+        versionCode deshrideVersionCode
+        versionName deshrideVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
