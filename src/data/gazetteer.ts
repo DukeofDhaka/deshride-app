@@ -309,15 +309,24 @@ export function inferDistrictFromText(text: string): Place | undefined {
   );
 }
 
+// Lower is better. A place's own name and aliases beat its district, and a
+// division match ranks last, so typing "Dhaka" lists Dhaka and its areas
+// before every upazila elsewhere in Dhaka division.
 function matchRank(place: Place, query: string): number | null {
   const name = normalize(place.name);
-  const terms = searchTerms(place);
+  const aliases = (place.aliases ?? []).map(normalize).filter(Boolean);
+  const district = normalize(place.district ?? "");
+  const division = normalize(place.division);
   if (name === query) return 0;
   if (name.startsWith(query)) return 1;
-  if (terms.some((term) => term === query)) return 2;
-  if (terms.some((term) => term.startsWith(query))) return 3;
-  if (name.includes(query)) return 4;
-  if (terms.some((term) => term.includes(query))) return 5;
+  if (aliases.some((term) => term === query)) return 2;
+  if (aliases.some((term) => term.startsWith(query))) return 3;
+  if (district && district.startsWith(query)) return 4;
+  if (name.includes(query)) return 5;
+  if (aliases.some((term) => term.includes(query))) return 6;
+  if (district && district.includes(query)) return 7;
+  if (division.startsWith(query)) return 8;
+  if (division.includes(query)) return 9;
   return null;
 }
 

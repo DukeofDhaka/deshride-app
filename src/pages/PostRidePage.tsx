@@ -13,6 +13,7 @@ import {
   getProfile,
   getStats,
   instantBookUnlocked,
+  returnRideInput,
   saveProfile,
   saveRideDraft,
   weeklyDates
@@ -140,6 +141,19 @@ export function PostRidePage() {
       setError(t("errorSeriesDates"));
       return;
     }
+    // A return trip is offered only for a single ride, not a series.
+    const wantsReturn = withReturn && repeat === "none";
+    if (wantsReturn && !returnDate) {
+      setError(t("errorReturnDate"));
+      return;
+    }
+    if (wantsReturn && Date.parse(`${returnDate}T${returnTime}:00`) <= Date.parse(`${date}T${time}:00`)) {
+      setError(t("errorReturnBeforeOutbound"));
+      return;
+    }
+    const returnDeparture = wantsReturn
+      ? new Date(`${returnDate}T${returnTime}:00`).toISOString()
+      : undefined;
     if (driverName.trim() !== profile.name) {
       saveProfile({ ...profile, name: driverName.trim() });
     }
@@ -162,7 +176,7 @@ export function PostRidePage() {
         note: note.trim() || undefined,
         instantBook
       };
-      saveRideDraft({ ...rideInput, seriesDates: series });
+      saveRideDraft({ ...rideInput, seriesDates: series, returnDeparture });
       navigate("/driver-onboarding");
       return;
     }
@@ -190,14 +204,8 @@ export function PostRidePage() {
     }
 
     const ride = createRide(rideInput);
-    if (withReturn && returnDate) {
-      createRide({
-        ...rideInput,
-        from: to!,
-        to: from!,
-        stops: cleanStops.length > 0 ? [...cleanStops].reverse() : undefined,
-        departure: new Date(`${returnDate}T${returnTime}:00`).toISOString()
-      });
+    if (returnDeparture) {
+      createRide(returnRideInput(rideInput, returnDeparture));
     }
     navigate(`/ride/${ride.id}?posted=1`);
   }
@@ -440,23 +448,60 @@ export function PostRidePage() {
             </div>
           </label>
 
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={withReturn}
-              onChange={(e) => setWithReturn(e.target.checked)}
-            />
-            <span>{t('returnTripLabel')}</span>
-          </label>
+          {repeat === "none" && (
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={withReturn}
+                onChange={(e) => setWithReturn(e.target.checked)}
+              />
+              <span>{t('returnTripLabel')}</span>
+            </label>
+          )}
 
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={repeat !== "none"}
-              onChange={(e) => setRepeat(e.target.checked ? "weekly" : "none")}
-            />
-            <span>{t("repeatRide")}</span>
-          </label>
+          {withReturn && repeat === "none" && (
+            <div className="search-card__row">
+              <div className="field">
+                <label className="field__label" htmlFor="post-return-date">
+                  {t('returnDate')}
+                </label>
+                <input
+                  id="post-return-date"
+                  ref={returnDateRef}
+                  className="field__input"
+                  type="date"
+                  value={returnDate}
+                  min={date}
+                  onClick={() => openCalendar(returnDateRef)}
+                  onFocus={() => openCalendar(returnDateRef)}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="post-return-time">
+                  {t('returnTime')}
+                </label>
+                <input
+                  id="post-return-time"
+                  className="field__input"
+                  type="time"
+                  value={returnTime}
+                  onChange={(e) => setReturnTime(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {!withReturn && (
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={repeat !== "none"}
+                onChange={(e) => setRepeat(e.target.checked ? "weekly" : "none")}
+              />
+              <span>{t("repeatRide")}</span>
+            </label>
+          )}
 
           {repeat !== "none" && (
             <div className="repeat-box">
@@ -540,39 +585,6 @@ export function PostRidePage() {
                   ? t("seriesPreview", { count: seriesDates.length, dates: seriesDates.map(shortDate).join(", ") })
                   : t("seriesNeedsDates", { max: MAX_SERIES_DATES })}
               </p>
-            </div>
-          )}
-
-          {withReturn && (
-            <div className="search-card__row">
-              <div className="field">
-                <label className="field__label" htmlFor="post-return-date">
-                  {t('returnDate')}
-                </label>
-                <input
-                  id="post-return-date"
-                  ref={returnDateRef}
-                  className="field__input"
-                  type="date"
-                  value={returnDate}
-                  min={date}
-                  onClick={() => openCalendar(returnDateRef)}
-                  onFocus={() => openCalendar(returnDateRef)}
-                  onChange={(e) => setReturnDate(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label className="field__label" htmlFor="post-return-time">
-                  {t('returnTime')}
-                </label>
-                <input
-                  id="post-return-time"
-                  className="field__input"
-                  type="time"
-                  value={returnTime}
-                  onChange={(e) => setReturnTime(e.target.value)}
-                />
-              </div>
             </div>
           )}
 

@@ -925,6 +925,8 @@ main {
 .home .search-card {
   margin-top: -48px;
   margin-inline: var(--s-3);
+  /* Sit inside the hero art's width instead of overhanging its right edge. */
+  max-width: calc(560px - 2 * var(--s-3));
 }
 
 .search-card__where {
@@ -2323,6 +2325,7 @@ main {
   .home .search-card {
     margin-inline: 0;
     margin-top: -40px;
+    max-width: 560px;
   }
 
   .money-tiles {
