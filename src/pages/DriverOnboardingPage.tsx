@@ -6,6 +6,7 @@ import {
   createRideSeries,
   getProfile,
   loadRideDraft,
+  returnRideInput,
   saveProfile
 } from "../lib/store";
 import { useTranslation } from "../i18n";
@@ -90,8 +91,11 @@ export function DriverOnboardingPage() {
 
     const pendingRide = loadRideDraft();
     if (pendingRide) {
-      const { seriesDates, ...rideInput } = pendingRide;
+      const { seriesDates, returnDeparture, ...rideInput } = pendingRide;
       const rides = seriesDates && seriesDates.length > 0 ? createRideSeries(rideInput, seriesDates) : [createRide(rideInput)];
+      if (returnDeparture && rides.length === 1) {
+        createRide(returnRideInput(rideInput, returnDeparture));
+      }
       clearRideDraft();
       navigate(rides.length > 1 ? "/rides" : `/ride/${rides[0].id}?posted=1`);
     } else {
