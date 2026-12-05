@@ -41,8 +41,11 @@ export function Header() {
 
   return (
     <header className="site-header">
-      <Link className="brand-lockup" to="/">
-        <img src={`${import.meta.env.BASE_URL}deshride_logo_primary.png`} alt="DeshRide" />
+      <Link className="brand-lockup" to="/" aria-label="DeshRide">
+        <img src={`${import.meta.env.BASE_URL}deshride_mark.png`} alt="" width={36} height={36} />
+        <span className="brand-lockup__word">
+          Desh<span>Ride</span>
+        </span>
       </Link>
 
       <div className="site-header__right">
