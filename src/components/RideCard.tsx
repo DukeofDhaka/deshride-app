@@ -33,11 +33,14 @@ export interface RideSegment {
 export function RideCard({
   ride,
   segment,
-  query
+  query,
+  hint
 }: {
   ride: Ride;
   segment?: RideSegment;
   query?: string;
+  // e.g. "3 km from Uttara" when the rider searched from an area.
+  hint?: string;
 }) {
   const { language, t } = useTranslation();
   const route = [ride.from, ...(ride.stops ?? []), ride.to];
@@ -95,6 +98,11 @@ export function RideCard({
           )}
         </div>
       </div>
+      {hint && (
+        <span className="ride-card__near">
+          <Icon name="pin" size={13} /> {hint}
+        </span>
+      )}
       <div className="ride-card__foot">
         <Avatar name={ride.driver.name} accent={ride.driver.accent} photo={ride.driver.photo} size="sm" />
         <span className="ride-card__driver">

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { extraStrings } from './i18n-extra';
+import { riderStrings } from './i18n-rider';
 
 type Language = 'bn' | 'en';
 
@@ -528,6 +529,8 @@ const translations: Record<Language, Record<string, string>> = {
 
 Object.assign(translations.bn, extraStrings.bn);
 Object.assign(translations.en, extraStrings.en);
+Object.assign(translations.bn, riderStrings.bn);
+Object.assign(translations.en, riderStrings.en);
 
 // Bangla screens show Bangla numerals (৩টি সিট), matching times and fares.
 function localDigits(value: string | number, language: Language): string {

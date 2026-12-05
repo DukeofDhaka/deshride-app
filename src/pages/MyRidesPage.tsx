@@ -436,6 +436,7 @@ export function MyRidesPage() {
                       <StarPicker onRate={(stars) => confirmReleaseAndRate(booking.id, stars)} />
                     </span>
                   )}
+                  {booking.rating && <span className="chip chip--muted">{t("youRated", { stars: booking.rating })}</span>}
                   {ride.status === "active" && booking.status === "accepted" && (
                     <Link className="primary-button" to={`/chat/${booking.id}`}>
                       {t("message")}

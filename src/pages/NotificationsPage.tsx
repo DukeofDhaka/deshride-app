@@ -7,6 +7,8 @@ import { Icon, type IconName } from "../components/Icons";
 
 const ICONS: Record<AppNotification["kind"], IconName> = {
   requestNew: "user",
+  requestSent: "clock",
+  bookingConfirmed: "tick",
   requestAccepted: "tick",
   requestDeclined: "back",
   requestExpired: "clock",
