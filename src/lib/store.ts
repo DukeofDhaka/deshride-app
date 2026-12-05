@@ -361,13 +361,26 @@ export function weeklyDates(start: string, end: string, weekdays: number[]): str
 }
 
 // A ride being posted pauses here while the driver completes onboarding.
-export function saveRideDraft(draft: NewRide & { seriesDates?: string[] }) {
+export type RideDraft = NewRide & { seriesDates?: string[]; returnDeparture?: string };
+
+export function saveRideDraft(draft: RideDraft) {
   assertValidRide(draft);
   save(KEYS.draft, draft);
 }
 
-export function loadRideDraft(): (NewRide & { seriesDates?: string[] }) | null {
-  return load<(NewRide & { seriesDates?: string[] }) | null>(KEYS.draft, null);
+export function loadRideDraft(): RideDraft | null {
+  return load<RideDraft | null>(KEYS.draft, null);
+}
+
+// The trip back: same car, seats, fare and rules, with the route reversed.
+export function returnRideInput(input: NewRide, departure: string): NewRide {
+  return {
+    ...input,
+    from: input.to,
+    to: input.from,
+    stops: input.stops && input.stops.length > 0 ? [...input.stops].reverse() : undefined,
+    departure
+  };
 }
 
 export function clearRideDraft() {
