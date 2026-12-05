@@ -156,4 +156,17 @@ do $$ begin
 end $$;
 reset role;
 
+-- Bookings close at departure (0006), not 12 hours later.
+set role authenticated;
+select pg_temp.as_user(:'A');
+select public.create_ride('{"id":"ride-test000009","from":{"name":"Dhaka","district":"Dhaka","lat":23.75,"lng":90.38},
+  "to":{"name":"Khulna","district":"Khulna","lat":22.82,"lng":89.55},"departure":"2099-01-01T08:00:00Z","seatsTotal":2,
+  "pricePerSeat":1100,"car":"Axio","luggage":"small"}');
+reset role;
+update public.rides set departure = now() - interval '5 minutes' where id = 'ride-test000009';
+set role authenticated;
+select pg_temp.as_user(:'B');
+select pg_temp.expect_error($q$select public.request_booking('{"rideId":"ride-test000009","seats":1,"payMethod":"bkash"}')$q$, 'already left');
+reset role;
+
 select 'ALL RULE CHECKS PASSED' as result;

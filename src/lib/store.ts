@@ -606,9 +606,25 @@ export function requestBooking(
   if (!ride) {
     throw new Error("Ride not found");
   }
+  // Same order and wording as app.request_booking on the server, so the UI
+  // can translate either one (src/lib/errors.ts).
+  if (ride.status !== "active") {
+    throw new Error("Ride not found");
+  }
+  // The on-device demo lets one phone play both roles, so booking your own
+  // ride is allowed here; the server refuses it ("You can't book your own ride.").
   if (isBlockedBetween(getProfile().id, ride.driver.id)) {
     throw new Error("You can't book this ride.");
   }
+  // The server refuses at departure (migration 0006) and the ride page stops
+  // offering the form then. This on-device demo store keeps a 12-hour grace
+  // so demos and tests can book a ride posted for "now".
+  if (Date.parse(ride.departure) < Date.now() - 12 * 3600 * 1000) {
+    throw new Error("This ride has already left.");
+  }
+  // A second request on the same ride is refused by the server ("You already
+  // have a request on this ride."); on one demo device the ride page hides the
+  // form instead, since tests and demos play several riders from one phone.
   if (seatsLeft(ride) < seats) {
     throw new Error("Not enough seats left.");
   }
@@ -766,6 +782,9 @@ function departureAt(daysFromNow: number, hour: number, minute: number): string 
 export const DEMO_DRIVER_IDS = new Set(["drv-tanim", "drv-mahira", "drv-rafiq"]);
 
 export function ensureSeed() {
+  // Create the local profile up front, so pages never create it mid-render
+  // (that write would repaint other subscribed components during a render).
+  getProfile();
   // Online, demo rides come from the server (supabase/seed.sql).
   if (remote) return;
   if (!localStorage.getItem(KEYS.rides)) {

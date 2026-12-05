@@ -85,10 +85,42 @@ export function ProfilePage() {
 
   return (
     <section className="page">
-      <div className="search-banner">
-        <h1>{t("profileTitle")}</h1>
-        <p>{t("profileSubtitle")}</p>
+      <div className="profile-hero">
+        <Avatar name={name || "?"} photo={photo} size="lg" />
+        <div className="profile-hero__who">
+          <h1>{profile.name || t("profileTitle")}</h1>
+          <p>
+            {since ? t("memberSince", { date: since }) : t("profileSubtitle")}
+          </p>
+          <div className="profile-hero__chips">
+            {profile.verified.phone && (
+              <span className="chip chip--good">
+                <Icon name="tick" size={12} /> {t("phoneVerifiedBadge")}
+              </span>
+            )}
+            {profile.driver && (
+              <span className="chip chip--good">
+                <Icon name="shield" size={12} /> {t("verifiedDriver")}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
+
+      <dl className="profile-stats">
+        <div>
+          <dt>{t("statTrips")}</dt>
+          <dd>{stats.guestTrips.toLocaleString(language === "bn" ? "bn-BD" : "en")}</dd>
+        </div>
+        <div>
+          <dt>{t("statRating")}</dt>
+          <dd>{myRating.avg ? `${myRating.avg.toFixed(1)}★` : "—"}</dd>
+        </div>
+        <div>
+          <dt>{t("statRidesPosted")}</dt>
+          <dd>{posted.toLocaleString(language === "bn" ? "bn-BD" : "en")}</dd>
+        </div>
+      </dl>
 
       {!isSignedUp(profile) && (
         <div className="journey-banner journey-banner--wait">
@@ -105,7 +137,7 @@ export function ProfilePage() {
       <div className="detail-grid">
         <div className="detail-main">
           <form className="detail-panel" onSubmit={handleSave}>
-            <h2>{t("yourInfo")}</h2>
+            <h2>{t("editProfile")}</h2>
             <div className="photo-picker">
               <Avatar name={name || "You"} photo={photo} size="lg" />
               <div className="field">
@@ -329,10 +361,9 @@ export function ProfilePage() {
         </div>
 
         <aside className="detail-aside">
-          <div className="driver-card">
-            <Avatar name={name || "You"} photo={photo} size="lg" />
-            <h2>{name || t("enterName")}</h2>
-            <p>
+          <div className="detail-panel">
+            <h2>{t("trustOnProfile")}</h2>
+            <p className="detail-note">
               {t("postedRequestedSummary", {
                 posted,
                 postedPlural: posted === 1 ? "" : "s",
@@ -340,8 +371,6 @@ export function ProfilePage() {
                 requestedPlural: requested === 1 ? "" : "s"
               })}
             </p>
-            {since && <p>{t("memberSince", { date: since })}</p>}
-            {myRating.avg && <p>{t("passengerRatingLine", { avg: myRating.avg.toFixed(1), count: myRating.count })}</p>}
             <DriverTrustStats userId={profile.id} compact />
           </div>
           <div className="detail-panel">

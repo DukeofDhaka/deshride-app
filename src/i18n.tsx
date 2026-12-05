@@ -133,6 +133,7 @@ const translations: Record<Language, Record<string, string>> = {
     rideLive: 'আপনার রাইড লাইভ! {from} → {to} খুঁজলেই যাত্রীরা এটি পাবে।',
     rideDetails: 'রাইডের বিস্তারিত',
     seatsLeft: 'সিট বাকি',
+    seatsLeftCount: '{count}টি সিট বাকি',
     driverRating: 'ড্রাইভার রেটিং',
     perSeat: 'প্রতি সিট',
     pickupDropoff: 'পিকআপ ও ড্রপ-অফ',
@@ -151,8 +152,6 @@ const translations: Record<Language, Record<string, string>> = {
     manageRequests: 'রিকোয়েস্ট দেখুন',
     yourRequest: 'আপনার রিকোয়েস্ট',
     seatsCount: '{count}টি সিট',
-    ridesFound: '{count}টি রাইড',
-    seatsLeftCount: '{count}টি সিট বাকি',
     status: 'অবস্থা:',
     waitingForDriver: 'ড্রাইভারের অপেক্ষায়',
     confirmedYouIn: 'কনফার্মড — আপনি যাচ্ছেন!',
@@ -389,6 +388,7 @@ const translations: Record<Language, Record<string, string>> = {
     rideLive: 'Your ride is live. Travellers searching {from} → {to} will find it now.',
     rideDetails: 'Ride details',
     seatsLeft: 'Seats left',
+    seatsLeftCount: '{count} seats left',
     driverRating: 'Driver rating',
     perSeat: 'Per seat',
     pickupDropoff: 'Pickup and drop-off',
@@ -406,11 +406,7 @@ const translations: Record<Language, Record<string, string>> = {
     noRequestsYet: 'No requests yet. Share the route with people travelling that day.',
     manageRequests: 'Manage requests',
     yourRequest: 'Your request',
-    seatsCount: '{count} seats',
-    seatsCount_one: '1 seat',
-    ridesFound: '{count} rides',
-    ridesFound_one: '1 ride',
-    seatsLeftCount: '{count} seats left',
+    seatsCount: '{count} seat(s)',
     status: 'Status:',
     waitingForDriver: 'Waiting for driver',
     confirmedYouIn: "Confirmed — you're in",
@@ -532,13 +528,6 @@ Object.assign(translations.en, extraStrings.en);
 Object.assign(translations.bn, riderStrings.bn);
 Object.assign(translations.en, riderStrings.en);
 
-// Bangla screens show Bangla numerals (৩টি সিট), matching times and fares.
-function localDigits(value: string | number, language: Language): string {
-  const text = String(value);
-  if (language !== 'bn' || typeof value !== 'number') return text;
-  return text.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
-}
-
 const TranslationContext = createContext<TranslationContextType | undefined>(undefined);
 
 const LANG_KEY = 'deshride.lang.v1';
@@ -571,13 +560,16 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   };
 
   const t = (key: string, values?: Record<string, string | number>) => {
-    // A "_one" variant, where one exists, gives "1 seat" instead of "1 seats".
-    const template =
-      (values?.count === 1 && translations[language][`${key}_one`]) ||
-      translations[language][key] || translations.en[key] || key;
+    // English singulars: a "<key>_one" entry wins when count is 1.
+    const one = values?.count === 1 ? translations[language][`${key}_one`] : undefined;
+    const template = one || translations[language][key] || translations.en[key] || key;
     if (!values) return template;
     return Object.entries(values).reduce(
-      (text, [name, value]) => text.split(`{${name}}`).join(localDigits(value, language)),
+      // Counts read in Bangla digits in Bangla ("৩টি সিট", not "3টি সিট").
+      (text, [name, value]) =>
+        text
+          .split(`{${name}}`)
+          .join(typeof value === 'number' && language === 'bn' ? value.toLocaleString('bn-BD', { useGrouping: false }) : String(value)),
       template
     );
   };

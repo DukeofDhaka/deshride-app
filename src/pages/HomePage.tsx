@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, createSearchParams, useNavigate } from "react-router-dom";
+import { Link, createSearchParams, useNavigate, useSearchParams } from "react-router-dom";
 import type { Spot } from "../types";
 import { LocationPicker } from "../components/LocationPicker";
 import {
   alertMatches,
+  getRide,
+  myBookings,
   dataVersion,
   listUpcomingRides,
   markAlertRidesSeen,
@@ -13,7 +15,8 @@ import {
 } from "../lib/store";
 import { RideCard } from "../components/RideCard";
 import { Icon, type IconName } from "../components/Icons";
-import { findNearest, type SearchOrigin } from "../data/gazetteer";
+import { DISTRICTS, findNearest, type SearchOrigin } from "../data/gazetteer";
+import { localeFor, timeOf } from "../components/RideCard";
 import { BD_BOUNDS, formatBDT } from "../lib/geo";
 import { useTranslation } from "../i18n";
 import { todayKey, tomorrowKey } from "../lib/time";
@@ -53,11 +56,20 @@ export function HomePage() {
   const navigate = useNavigate();
   const { language, t } = useTranslation();
   const lang = language === "bn" ? "bn" : "en";
-  const [from, setFrom] = useState<Spot | null>(null);
-  const [to, setTo] = useState<Spot | null>(null);
+  // "Change search" on the results page comes back here with the old search.
+  const [query] = useSearchParams();
+  const spotFor = (district: string | null): Spot | null => {
+    const place = district ? DISTRICTS.find((d) => d.name === district) : undefined;
+    return place ? { name: place.name, district: place.name, lat: place.lat, lng: place.lng } : null;
+  };
+  const [from, setFrom] = useState<Spot | null>(() => spotFor(query.get("from")));
+  const [to, setTo] = useState<Spot | null>(() => spotFor(query.get("to")));
   const [currentOrigin, setCurrentOrigin] = useState<SearchOrigin | null>(null);
-  const [date, setDate] = useState(tomorrowKey());
-  const [seats, setSeats] = useState(1);
+  const [date, setDate] = useState(() => {
+    const d = query.get("date");
+    return d && d >= todayKey() ? d : tomorrowKey();
+  });
+  const [seats, setSeats] = useState(() => Math.min(4, Math.max(1, Number(query.get("seats")) || 1)));
   const [swapped, setSwapped] = useState(false);
 
   const dateRef = useRef<HTMLInputElement>(null);
@@ -92,6 +104,25 @@ export function HomePage() {
   }, []);
   // Re-read when the shared data changes (another phone posts a ride).
   const version = useStoreValue(dataVersion);
+  // The rider's next booked trip, or one waiting for a rating, pinned on top.
+  const nextTrip = useMemo(() => {
+    const now = Date.now();
+    const trips = myBookings()
+      .map((booking) => ({ booking, ride: getRide(booking.rideId) }))
+      .filter((x): x is { booking: typeof x.booking; ride: NonNullable<typeof x.ride> } => Boolean(x.ride));
+    const toRate = trips.find((x) => x.booking.payStatus === "releasing" && !x.booking.noShow);
+    if (toRate) return { ...toRate, kind: "rate" as const };
+    const upcomingTrip = trips
+      .filter(
+        (x) =>
+          (x.booking.status === "accepted" || x.booking.status === "pending") &&
+          x.ride.status === "active" &&
+          Date.parse(x.ride.departure) > now
+      )
+      .sort((a, b) => a.ride.departure.localeCompare(b.ride.departure))[0];
+    return upcomingTrip ? { ...upcomingTrip, kind: "next" as const } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
   const previous = useMemo(() => recentSearches(), []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const alerts = useMemo(() => alertMatches(), [version]);
@@ -171,6 +202,35 @@ export function HomePage() {
                 })}
               </span>
             </button>
+          )}
+
+          {nextTrip && (
+            <Link className={`next-trip next-trip--${nextTrip.kind}`} to={`/booking/${nextTrip.booking.id}`}>
+              <span className="next-trip__icon" aria-hidden="true">
+                <Icon name={nextTrip.kind === "rate" ? "star" : "ticket"} size={20} />
+              </span>
+              <span className="next-trip__body">
+                <small>
+                  {nextTrip.kind === "rate"
+                    ? t("rateCalloutTitle", { driver: nextTrip.ride.driver.name.split(" ")[0] })
+                    : nextTrip.booking.status === "pending"
+                      ? t("nextTripPending")
+                      : t("nextTripLabel")}
+                </small>
+                <strong>
+                  {nextTrip.ride.from.name} → {nextTrip.ride.to.name}
+                </strong>
+                <span>
+                  {new Date(nextTrip.ride.departure).toLocaleDateString(localeFor(language), {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short"
+                  })}{" "}
+                  · {timeOf(nextTrip.ride.departure, language)}
+                </span>
+              </span>
+              <Icon name="back" size={18} className="icon icon--flip" />
+            </Link>
           )}
 
           <div className="home-hero">

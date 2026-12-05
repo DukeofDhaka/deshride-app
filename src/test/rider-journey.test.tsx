@@ -70,7 +70,7 @@ describe('Rider sign-up', () => {
     expect(screen.getByText(/Welcome, Nadia!/)).toBeInTheDocument();
     expect((screen.getByLabelText('Seats') as HTMLSelectElement).value).toBe('2');
     fireEvent.click(screen.getByRole('button', { name: 'Request to book' }));
-    expect(screen.getByRole('heading', { name: 'Request sent' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Request sent!' })).toBeInTheDocument();
     expect(store.myBookings()[0].seats).toBe(2);
   });
 
@@ -80,7 +80,7 @@ describe('Rider sign-up', () => {
     renderApp('/ride/ride-seed-1');
     fireEvent.click(screen.getByRole('button', { name: /Book now/ }));
     expect(screen.getByRole('heading', { name: "You're booked!" })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Message Tanim' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Message the driver' })).toBeInTheDocument();
     const mine = store.myNotifications();
     expect(mine[0].kind).toBe('bookingConfirmed');
     expect(store.unreadCount()).toBe(0);
@@ -169,7 +169,7 @@ describe('Search by area', () => {
 
   it('an empty route points the rider to a seat request first', () => {
     renderApp('/results?from=Rangpur&to=Barishal&seats=1');
-    expect(screen.getByRole('heading', { name: 'No rides on this route yet' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /No rides on Rangpur → Barishal yet/ })).toBeInTheDocument();
     const links = screen.getAllByRole('link', { name: 'Post a seat request' });
     expect(links[0].getAttribute('href')).toContain('/requests?from=Rangpur');
   });
