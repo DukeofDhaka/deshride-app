@@ -13,6 +13,8 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { EarningsPage } from "./pages/EarningsPage";
 import { RequestsPage } from "./pages/RequestsPage";
+import { TripPage } from "./pages/TripPage";
+import { friendlyError } from "./lib/errors";
 import { ensureSeed, sweepLifecycle } from "./lib/store";
 import { useTranslation } from "./i18n";
 
@@ -60,7 +62,7 @@ export default function App() {
       )}
       {syncError && (
         <div className="toast" role="alert" onClick={() => setSyncError(null)}>
-          {t("syncErrorPrefix")} {syncError}
+          {t("syncErrorPrefix")} {friendlyError(new Error(syncError), t)}
         </div>
       )}
       <main>
@@ -75,6 +77,7 @@ export default function App() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/receipt/:bookingId" element={<ReceiptPage />} />
+          <Route path="/booking/:bookingId" element={<TripPage />} />
           <Route path="/earnings" element={<EarningsPage />} />
           <Route path="/requests" element={<RequestsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

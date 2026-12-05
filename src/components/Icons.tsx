@@ -5,6 +5,7 @@ import type { SVGProps } from "react";
 
 export type IconName =
   | "search"
+  | "check"
   | "plus"
   | "ticket"
   | "user"
@@ -91,6 +92,7 @@ const PATHS: Record<IconName, JSX.Element> = {
     </>
   ),
   back: <path d="M15 5l-7 7 7 7" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   tick: (
     <>
       <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />
