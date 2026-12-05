@@ -15,7 +15,7 @@ import type {
   UserReport
 } from "../types";
 import { useSyncExternalStore } from "react";
-import type { PaymentMethodId } from "../data/paymentMethods";
+import { PAYMENTS_LIVE, type PaymentMethodId } from "../data/paymentMethods";
 import { localDateKey } from "./time";
 import { segmentFare, stopTimes } from "./geo";
 import { censorPhoneNumbers, guardMessage, SPLIT_WINDOW_MS } from "./contactGuard";
@@ -103,6 +103,26 @@ function pushRemote(op: string, args: Record<string, unknown> = {}) {
       // no window (tests)
     }
   });
+}
+
+// Deletes the account: on the server (which cancels upcoming trips, removes
+// private details and the sign-in) and then everything DeshRide keeps on this
+// phone. Throws if the server refuses, so the person can try again.
+export async function deleteMyAccount(): Promise<void> {
+  if (remote) {
+    await remote.call("delete_my_account", {});
+  }
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith("deshride.")) keys.push(k);
+  }
+  for (const k of keys) localStorage.removeItem(k);
+  try {
+    sessionStorage.clear();
+  } catch {
+    // ignore
+  }
 }
 
 // The sync layer writes server rows into the cache through this.
@@ -1505,8 +1525,9 @@ export function closeRideRequest(requestId: string) {
 // --- money: fare breakdown, receipts, earnings -----------------------------------
 // Riders pay the listed fare and nothing more; DeshRide's 12% commission comes
 // out of the driver's side when escrow releases (docs/feasibility/05 §4).
+// In the cash beta the driver is paid directly, so DeshRide takes nothing.
 
-export const COMMISSION_RATE = 0.12;
+export const COMMISSION_RATE = PAYMENTS_LIVE ? 0.12 : 0;
 
 export function fareBreakdown(booking: Booking, ride: Ride): { gross: number; commission: number; driverNet: number } {
   const gross = bookingFare(booking, ride) * booking.seats;

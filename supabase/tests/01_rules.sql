@@ -169,4 +169,41 @@ select pg_temp.as_user(:'B');
 select pg_temp.expect_error($q$select public.request_booking('{"rideId":"ride-test000009","seats":1,"payMethod":"bkash"}')$q$, 'already left');
 reset role;
 
+-- Cash beta and account deletion (0007).
+\set D '44444444-4444-4444-4444-444444444444'
+\set E '55555555-5555-5555-5555-555555555555'
+set role authenticated;
+select pg_temp.as_user(:'D');
+select public.upsert_my_profile('{"name":"Dina","phone":"01611000000","driver":{"ownerNid":"9876543210","plate":"Dhaka Metro KA 22-3344","carColor":"Red"}}');
+select public.create_ride('{"id":"ride-test000010","from":{"name":"Dhaka","district":"Dhaka","lat":23.75,"lng":90.38},
+  "to":{"name":"Rajshahi","district":"Rajshahi","lat":24.37,"lng":88.6},"departure":"2099-02-01T08:00:00Z","seatsTotal":2,
+  "pricePerSeat":900,"car":"Allion","luggage":"small"}');
+select pg_temp.as_user(:'E');
+select public.upsert_my_profile('{"name":"Emon","phone":"01511000000"}');
+select public.request_booking('{"id":"bk-test0000e1","rideId":"ride-test000010","seats":1,"payMethod":"cash"}');
+select public.add_alert('Dhaka', 'Rajshahi', 'al-test0000e1');
+-- The driver deletes their account: the ride is cancelled and the rider told.
+select pg_temp.as_user(:'D');
+select public.update_booking_status('bk-test0000e1', 'accepted');
+select public.delete_my_account();
+reset role;
+do $$ begin
+  assert (select pay_method from public.bookings where id = 'bk-test0000e1') = 'cash', 'cash booking not stored';
+  assert (select status from public.rides where id = 'ride-test000010') = 'cancelled', 'ride not cancelled on delete';
+  assert (select status from public.bookings where id = 'bk-test0000e1') = 'cancelled', 'booking not cancelled on delete';
+  assert exists (select 1 from public.notifications where user_id = '55555555-5555-5555-5555-555555555555' and kind = 'rideCancelled'), 'rider not told';
+  assert not exists (select 1 from public.profiles_private where id = '44444444-4444-4444-4444-444444444444'), 'private row kept';
+  assert (select name from public.profiles where id = '44444444-4444-4444-4444-444444444444') = 'Deleted user', 'profile not anonymised';
+  assert (select driver->>'plate' from public.rides where id = 'ride-test000010') is null, 'plate kept in ride snapshot';
+end $$;
+-- The rider deletes theirs: alerts go, name is anonymised.
+set role authenticated;
+select pg_temp.as_user(:'E');
+select public.delete_my_account();
+reset role;
+do $$ begin
+  assert not exists (select 1 from public.ride_alerts where user_id = '55555555-5555-5555-5555-555555555555'), 'alerts kept';
+  assert (select guest_name from public.bookings where id = 'bk-test0000e1') = 'Deleted user', 'guest name kept';
+end $$;
+
 select 'ALL RULE CHECKS PASSED' as result;

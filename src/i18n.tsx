@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { extraStrings } from './i18n-extra';
 import { riderStrings } from './i18n-rider';
+import { cashStrings } from './i18n-cash';
+import { PAYMENTS_LIVE } from './data/paymentMethods';
 
 type Language = 'bn' | 'en';
 
@@ -527,6 +529,11 @@ Object.assign(translations.bn, extraStrings.bn);
 Object.assign(translations.en, extraStrings.en);
 Object.assign(translations.bn, riderStrings.bn);
 Object.assign(translations.en, riderStrings.en);
+// Cash beta wording replaces the escrow wording until in-app payments go live.
+if (!PAYMENTS_LIVE) {
+  Object.assign(translations.bn, cashStrings.bn);
+  Object.assign(translations.en, cashStrings.en);
+}
 
 const TranslationContext = createContext<TranslationContextType | undefined>(undefined);
 
