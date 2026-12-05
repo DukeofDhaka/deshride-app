@@ -17,7 +17,7 @@ import type {
 import { useSyncExternalStore } from "react";
 import type { PaymentMethodId } from "../data/paymentMethods";
 import { localDateKey } from "./time";
-import { segmentFare } from "./geo";
+import { segmentFare, stopTimes } from "./geo";
 import { censorPhoneNumbers, guardMessage, SPLIT_WINDOW_MS } from "./contactGuard";
 
 const KEYS = {
@@ -130,10 +130,41 @@ export function getProfile(): Profile {
     name: "",
     phone: "",
     memberSince: new Date().toISOString(),
-    verified: { phone: true, nid: false, licence: false }
+    // Set by sign-up once the rider confirms the SMS code.
+    verified: { phone: false, nid: false, licence: false }
   };
   save(KEYS.profile, fresh);
   return fresh;
+}
+
+// --- sign-up -------------------------------------------------------------------
+
+// Bangladeshi mobile numbers: 01[3-9] + 8 digits, with or without +880/880.
+// Returns the local 11-digit form, or null when it isn't a valid number.
+export function normalizeBdPhone(raw: string): string | null {
+  const digits = raw.replace(/[\s\-().]/g, "");
+  const m = /^(?:\+?880|0)?(1[3-9]\d{8})$/.exec(digits);
+  return m ? `0${m[1]}` : null;
+}
+
+// A rider can book once they have a name and a confirmed phone number.
+export function isSignedUp(profile: Profile = getProfile()): boolean {
+  return Boolean(profile.name.trim() && profile.phone && profile.verified.phone);
+}
+
+export function completeSignup(name: string, phone: string): Profile {
+  const normalized = normalizeBdPhone(phone);
+  if (!name.trim()) throw new Error("Name is required.");
+  if (!normalized) throw new Error("Invalid phone number.");
+  const profile = getProfile();
+  const next: Profile = {
+    ...profile,
+    name: name.trim(),
+    phone: normalized,
+    verified: { ...profile.verified, phone: true }
+  };
+  saveProfile(next);
+  return next;
 }
 
 // The current user's id without creating a profile (safe inside renders).
@@ -423,12 +454,16 @@ export function completeRide(id: string) {
         : b
     )
   );
-  const s = getStats();
-  updateStats(
-    { driverTrips: s.driverTrips + 1, seatsFilled: s.seatsFilled + seatsSold },
-    50 + 10 * seatsSold
-  );
   const ride = getRide(id);
+  // Stats are the current user's. In demo mode a seeded driver finishes the
+  // trip while the rider is the one using the app, so only credit a driver.
+  if (ride && ride.driver.id === myId()) {
+    const s = getStats();
+    updateStats(
+      { driverTrips: s.driverTrips + 1, seatsFilled: s.seatsFilled + seatsSold },
+      50 + 10 * seatsSold
+    );
+  }
   for (const b of acceptedBookings(id)) {
     pushNotification({ userId: b.guestId, kind: "rateTrip", bookingId: b.id, rideId: id });
   }
@@ -454,6 +489,7 @@ export function confirmRelease(bookingId: string) {
 export function sweepLifecycle(now = Date.now()) {
   // Online, the server runs this on a schedule (app.sweep_lifecycle).
   if (remote) return;
+  simulateDemoDrivers(now);
   const bookings = allBookings();
   const expired: Booking[] = [];
   let changed = false;
@@ -623,6 +659,12 @@ export function requestBooking(
   };
   saveBookings([...allBookings(), booking]);
   pushNotification({ userId: ride.driver.id, kind: "requestNew", bookingId: booking.id, rideId: ride.id });
+  pushNotification({
+    userId: profile.id,
+    kind: instant ? "bookingConfirmed" : "requestSent",
+    bookingId: booking.id,
+    rideId: ride.id
+  }, undefined, { read: true });
   pushRemote("request_booking", {
     p: {
       id: booking.id,
@@ -731,10 +773,37 @@ function departureAt(daysFromNow: number, hour: number, minute: number): string 
   return d.toISOString();
 }
 
+// The demo drivers seeded on a fresh device. In on-device demo mode they also
+// answer requests and finish their trips (see simulateDemoDrivers), so a rider
+// can walk the whole journey without a second phone.
+export const DEMO_DRIVER_IDS = new Set(["drv-tanim", "drv-mahira", "drv-rafiq"]);
+
 export function ensureSeed() {
   // Online, demo rides come from the server (supabase/seed.sql).
   if (remote) return;
-  if (localStorage.getItem(KEYS.rides)) return;
+  if (!localStorage.getItem(KEYS.rides)) {
+    saveRides(seedTemplates());
+    return;
+  }
+  // Seed rides are dated relative to the first visit, so after a few days
+  // every demo ride is in the past and search shows nothing. Re-post any demo
+  // ride that no longer has an upcoming copy; past copies stay for history.
+  const rides = allRides();
+  const now = Date.now();
+  const fresh: Ride[] = [];
+  for (const tpl of seedTemplates()) {
+    const hasUpcoming = rides.some(
+      (r) =>
+        (r.id === tpl.id || r.id.startsWith(`${tpl.id}-`)) &&
+        r.status === "active" &&
+        Date.parse(r.departure) > now
+    );
+    if (!hasUpcoming) fresh.push({ ...tpl, id: `${tpl.id}-${localDateKey(tpl.departure)}` });
+  }
+  if (fresh.length > 0) saveRides([...rides.filter((r) => !fresh.some((f) => f.id === r.id)), ...fresh]);
+}
+
+function seedTemplates(): Ride[] {
   const seedRides: Ride[] = [
     {
       id: "ride-seed-1",
@@ -814,7 +883,29 @@ export function ensureSeed() {
       createdAt: new Date().toISOString()
     }
   ];
-  saveRides(seedRides);
+  return seedRides;
+}
+
+// How long a demo driver takes to answer a request, and the grace after
+// arrival before they mark the trip done.
+export const DEMO_REPLY_MS = 20 * 1000;
+const DEMO_FINISH_GRACE_MS = 30 * 60 * 1000;
+
+function simulateDemoDrivers(now: number) {
+  const me = myId();
+  for (const b of allBookings()) {
+    if (b.status !== "pending" || b.guestId !== me) continue;
+    const ride = getRide(b.rideId);
+    if (!ride || !DEMO_DRIVER_IDS.has(ride.driver.id) || ride.status !== "active") continue;
+    if (now - Date.parse(b.createdAt) >= DEMO_REPLY_MS) updateBookingStatus(b.id, "accepted");
+  }
+  for (const ride of allRides()) {
+    if (ride.status !== "active" || !DEMO_DRIVER_IDS.has(ride.driver.id)) continue;
+    const times = stopTimes(ride);
+    const arrival = Date.parse(times[times.length - 1]);
+    if (now < arrival + DEMO_FINISH_GRACE_MS) continue;
+    if (acceptedBookings(ride.id).some((b) => b.guestId === me && b.payStatus === "held")) completeRide(ride.id);
+  }
 }
 
 // --- gamification & reputation ------------------------------------------------
@@ -993,6 +1084,8 @@ export function sendMessage(bookingId: string, text: string): Message {
 
 export type NotificationKind =
   | "requestNew"
+  | "requestSent"
+  | "bookingConfirmed"
   | "requestAccepted"
   | "requestDeclined"
   | "requestExpired"
@@ -1022,13 +1115,19 @@ function allNotifications(): AppNotification[] {
   return load<AppNotification[]>(NOTIFICATIONS_KEY, []);
 }
 
-export function pushNotification(n: Omit<AppNotification, "id" | "createdAt" | "read">, dedupeKey?: string) {
+export function pushNotification(
+  n: Omit<AppNotification, "id" | "createdAt" | "read">,
+  dedupeKey?: string,
+  // A record of the person's own action (e.g. "request sent") goes in the
+  // inbox already read, so the bell only counts news from others.
+  opts: { read?: boolean } = {}
+) {
   // Online, the server creates notifications for the right person.
   if (remote) return;
   const all = allNotifications();
   if (dedupeKey && all.some((x) => notificationKey(x) === dedupeKey)) return;
   save(NOTIFICATIONS_KEY, [
-    { ...n, id: uid("ntf"), createdAt: new Date().toISOString(), read: false },
+    { ...n, id: uid("ntf"), createdAt: new Date().toISOString(), read: Boolean(opts.read) },
     ...all
   ].slice(0, 200));
 }

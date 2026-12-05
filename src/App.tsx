@@ -13,10 +13,13 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { EarningsPage } from "./pages/EarningsPage";
 import { RequestsPage } from "./pages/RequestsPage";
-import { ensureSeed, sweepLifecycle } from "./lib/store";
+import { SignupPage } from "./pages/SignupPage";
+import { ensureSeed, getProfile, sweepLifecycle } from "./lib/store";
 import { useTranslation } from "./i18n";
 
 ensureSeed();
+// Create the on-device profile up front so no page creates it mid-render.
+getProfile();
 
 export default function App() {
   const location = useLocation();
@@ -41,6 +44,13 @@ export default function App() {
       window.removeEventListener("deshride-sync-error", onError);
       window.removeEventListener("deshride-connection", onConnection);
     };
+  }, []);
+
+  // Re-run the lifecycle sweep while the app is open, so a request answered
+  // (or expired) while the rider waits on a page shows up without navigating.
+  useEffect(() => {
+    const timer = setInterval(() => sweepLifecycle(), 10000);
+    return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -77,6 +87,7 @@ export default function App() {
           <Route path="/receipt/:bookingId" element={<ReceiptPage />} />
           <Route path="/earnings" element={<EarningsPage />} />
           <Route path="/requests" element={<RequestsPage />} />
+          <Route path="/signup" element={<SignupPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

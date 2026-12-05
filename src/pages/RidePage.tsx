@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PAYMENT_METHODS, getPaymentMethod, type PaymentMethodId } from "../data/paymentMethods";
 import { estimateDuration, formatBDT, routeKm, segmentFare, stopTimes } from "../lib/geo";
 import {
   containsContactInfo,
   getProfile,
   getRide,
+  isSignedUp,
   liveDriverRating,
   myBookingForRide,
   pendingRequests,
   requestBooking,
   routeIndices,
-  saveProfile,
   seatsLeft
 } from "../lib/store";
 import { useTranslation } from "../i18n";
@@ -50,10 +50,31 @@ function luggageLabel(luggage: string, t: (key: string) => string): string {
   return key ? t(key) : luggage;
 }
 
+// What the rider chose before being sent to sign up, restored on return.
+const DRAFT_KEY = "deshride.booking-draft.v1";
+interface BookingDraft {
+  rideId: string;
+  seats: number;
+  payMethod: PaymentMethodId;
+  message: string;
+}
+
+function readDraft(rideId: string | undefined): BookingDraft | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null") as BookingDraft | null;
+    return d && d.rideId === rideId ? d : null;
+  } catch {
+    return null;
+  }
+}
+
 export function RidePage() {
   const { rideId } = useParams();
   const [params] = useSearchParams();
   const justPosted = params.get("posted") === "1";
+  const welcome = params.get("welcome");
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const { language, t } = useTranslation();
   const lang = language === "bn" ? "bn" : "en";
@@ -64,10 +85,11 @@ export function RidePage() {
     window.addEventListener("deshride-state-change", handleStateChange);
     return () => window.removeEventListener("deshride-state-change", handleStateChange);
   }, []);
-  const [seats, setSeats] = useState(1);
-  const [payMethod, setPayMethod] = useState<PaymentMethodId>("bkash");
-  const [guestName, setGuestName] = useState("");
-  const [message, setMessage] = useState("");
+  const [draft] = useState(() => readDraft(rideId));
+  const [seats, setSeats] = useState(draft?.seats ?? 1);
+  const [payMethod, setPayMethod] = useState<PaymentMethodId>(draft?.payMethod ?? "bkash");
+  const [message, setMessage] = useState(draft?.message ?? "");
+  const [justBooked, setJustBooked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMsgWarning, setShowMsgWarning] = useState(false);
 
@@ -109,16 +131,20 @@ export function RidePage() {
   function handleRequest(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
-    if (!profile.name && !guestName.trim()) {
-      setError(t("errorGuestName"));
-      return;
-    }
     if (seats > left) {
       setError(t("errorSeatsLeft"));
       return;
     }
-    if (!profile.name && guestName.trim()) {
-      saveProfile({ ...profile, name: guestName.trim() });
+    if (!signedUp) {
+      const d: BookingDraft = { rideId: ride!.id, seats, payMethod, message };
+      try {
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+      } catch {
+        // storage unavailable: the rider just re-picks after signing up
+      }
+      const back = `${location.pathname}${location.search}`.replace(/[?&]welcome=[^&]*/, "");
+      navigate(`/signup?next=${encodeURIComponent(back)}`);
+      return;
     }
     try {
       requestBooking(ride!.id, seats, payMethod, message, segment ?? undefined);
@@ -126,17 +152,79 @@ export function RidePage() {
       setError(e instanceof Error ? e.message : String(e));
       return;
     }
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+    setJustBooked(true);
     setRefresh((n) => n + 1);
+    window.scrollTo?.({ top: 0, behavior: "smooth" });
   }
 
-  const showBookBar = !isMine && !myBooking && left > 0;
+  // A ride that has left (or was cancelled/completed) can't be booked.
+  const closed = ride.status !== "active" || Date.parse(ride.departure) <= Date.now();
+  const showBookBar = !isMine && !myBooking && left > 0 && !closed;
   const confirmed = myBooking?.status === "accepted";
+  const signedUp = isSignedUp(profile);
+  const pickupSpot = route[myBooking?.pickupIdx ?? 0];
+  const firstName = ride.driver.name.split(" ")[0];
 
   return (
     <section className={`page page--ride${showBookBar ? " page--with-bookbar" : ""}`}>
       {justPosted && (
         <div className="banner banner--good">
           {t("rideLive", { from: ride.from.district, to: ride.to.district })}
+        </div>
+      )}
+
+      {welcome && !myBooking && (
+        <div className="banner banner--good" role="status">
+          {t("signupWelcome", { name: welcome })}
+        </div>
+      )}
+
+      {justBooked && myBooking && (myBooking.status === "accepted" || myBooking.status === "pending") && (
+        <div
+          className={`journey-banner${myBooking.status === "pending" ? " journey-banner--wait" : ""}`}
+          role="status"
+        >
+          <h2>
+            <Icon name={myBooking.status === "accepted" ? "tick" : "clock"} />
+            {myBooking.status === "accepted" ? t("bookedTitle") : t("requestSentTitle")}
+          </h2>
+          <p>
+            {myBooking.status === "accepted"
+              ? t("bookedBody", {
+                  driver: firstName,
+                  pickup: pickupSpot.note || pickupSpot.name,
+                  when: formatDeparture(times[myBooking.pickupIdx ?? 0], language)
+                })
+              : t("requestSentBody", {
+                  driver: firstName,
+                  deadline: myBooking.expiresAt ? formatDeparture(myBooking.expiresAt, language) : ""
+                })}
+          </p>
+          {myBooking.status === "pending" && (
+            <>
+              <strong>{t("nextStepsTitle")}</strong>
+              <ol className="journey-steps">
+                <li>{t("nextStepAccept")}</li>
+                <li>{t("nextStepChat")}</li>
+                <li>{t("nextStepRate")}</li>
+              </ol>
+            </>
+          )}
+          <div className="journey-banner__actions">
+            {myBooking.status === "accepted" && (
+              <Link className="primary-button" to={`/chat/${myBooking.id}`}>
+                {t("message")} {firstName}
+              </Link>
+            )}
+            <Link className="ghost-button" to="/rides">
+              {t("viewInMyRides")}
+            </Link>
+          </div>
         </div>
       )}
 
@@ -275,6 +363,19 @@ export function RidePage() {
                 {t("viewInMyRides")}
               </Link>
             </div>
+          ) : closed ? (
+            <div className="booking-card">
+              <div>
+                <span className="booking-card__label">{t("rideClosedLabel")}</span>
+              </div>
+              <p>{t("rideClosedBody")}</p>
+              <Link
+                className="primary-button primary-button--full"
+                to={`/results?from=${encodeURIComponent(ride.from.district)}&to=${encodeURIComponent(ride.to.district)}&seats=1`}
+              >
+                {t("findAnotherRide")}
+              </Link>
+            </div>
           ) : left === 0 ? (
             <div className="booking-card">
               <div>
@@ -297,21 +398,6 @@ export function RidePage() {
                     price: formatBDT(farePerSeat, lang)
                   })}
                 </p>
-              )}
-
-              {!profile.name && (
-                <div className="field">
-                  <label className="field__label" htmlFor="guest-name">
-                    {t("yourName")}
-                  </label>
-                  <input
-                    id="guest-name"
-                    className="field__input"
-                    value={guestName}
-                    placeholder={t("guestNamePlaceholder")}
-                    onChange={(e) => setGuestName(e.target.value)}
-                  />
-                </div>
               )}
 
               <div className="field">
@@ -369,10 +455,19 @@ export function RidePage() {
               {error && <p className="form-error">{error}</p>}
 
               <PayInAppNotice />
-              <button className="cta-button cta-button--full" type="submit">
-                {ride.instantBook && <Icon name="bolt" size={16} />}
-                {ride.instantBook ? t("bookNow") : t("requestToBook")}
-              </button>
+              {signedUp ? (
+                <button className="cta-button cta-button--full" type="submit">
+                  {ride.instantBook && <Icon name="bolt" size={16} />}
+                  {ride.instantBook ? t("bookNow") : t("requestToBook")}
+                </button>
+              ) : (
+                <div className="signup-prompt">
+                  <button className="cta-button cta-button--full" type="submit">
+                    {t("signUpToBook")}
+                  </button>
+                  <p>{t("signUpToBookHint")}</p>
+                </div>
+              )}
               <p className="detail-note">{t("prototypePaymentNote")}</p>
             </form>
           )}
