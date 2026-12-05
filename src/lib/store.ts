@@ -580,8 +580,9 @@ export function requestBooking(
   if (isBlockedBetween(getProfile().id, ride.driver.id)) {
     throw new Error("You can't book this ride.");
   }
-  // Server parity: refused 12 hours after departure. The ride page stops
-  // offering the booking form at departure time itself.
+  // The server refuses at departure (migration 0006) and the ride page stops
+  // offering the form then. This on-device demo store keeps a 12-hour grace
+  // so demos and tests can book a ride posted for "now".
   if (Date.parse(ride.departure) < Date.now() - 12 * 3600 * 1000) {
     throw new Error("This ride has already left.");
   }
