@@ -11,6 +11,7 @@ import {
   getProfile,
   getStats,
   instantBookUnlocked,
+  isSignedUp,
   listAlerts,
   myBookings,
   myRides,
@@ -73,7 +74,11 @@ export function ProfilePage() {
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    saveProfile({ ...getProfile(), name: name.trim(), phone: phone.trim(), bio: bio.trim() || undefined, photo, prefs });
+    const current = getProfile();
+    const newPhone = phone.trim();
+    // A different number has to be verified again before the next booking.
+    const verified = newPhone === current.phone ? current.verified : { ...current.verified, phone: false };
+    saveProfile({ ...current, name: name.trim(), phone: newPhone, bio: bio.trim() || undefined, photo, prefs, verified });
     setSaved(true);
     setTimeout(() => setSaved(false), 1600);
   }
@@ -88,9 +93,11 @@ export function ProfilePage() {
             {since ? t("memberSince", { date: since }) : t("profileSubtitle")}
           </p>
           <div className="profile-hero__chips">
-            <span className="chip chip--good">
-              <Icon name="tick" size={12} /> {t("phoneVerifiedBadge")}
-            </span>
+            {profile.verified.phone && (
+              <span className="chip chip--good">
+                <Icon name="tick" size={12} /> {t("phoneVerifiedBadge")}
+              </span>
+            )}
             {profile.driver && (
               <span className="chip chip--good">
                 <Icon name="shield" size={12} /> {t("verifiedDriver")}
@@ -115,10 +122,15 @@ export function ProfilePage() {
         </div>
       </dl>
 
-      {!profile.name && (
-        <div className="banner banner--info" role="status">
-          <Icon name="user" />
-          <span>{t("finishProfileNudge")}</span>
+      {!isSignedUp(profile) && (
+        <div className="journey-banner journey-banner--wait">
+          <h2>{t("signUpCardTitle")}</h2>
+          <p>{t("signUpCardBody")}</p>
+          <div className="journey-banner__actions">
+            <Link className="cta-button" to="/signup?next=%2Fprofile">
+              {t("signUpCta")}
+            </Link>
+          </div>
         </div>
       )}
 
@@ -160,7 +172,9 @@ export function ProfilePage() {
                 inputMode="tel"
                 onChange={(e) => setPhone(e.target.value)}
               />
-              <span className="field__hint">{t("phonePrivateHint")}</span>
+              <span className="field__hint">
+                {t("phonePrivateHint")} {profile.verified.phone && t("phoneChangeHint")}
+              </span>
             </div>
             <div className="field">
               <label className="field__label" htmlFor="profile-bio">
@@ -272,7 +286,18 @@ export function ProfilePage() {
             <h2>{t("verification")}</h2>
             <ul className="panel-list">
               <li>
-                <span className="chip chip--good">{t("done")}</span> {t("phoneVerified")}
+                {profile.verified.phone ? (
+                  <>
+                    <span className="chip chip--good">{t("done")}</span> {t("phoneVerified")}
+                  </>
+                ) : (
+                  <>
+                    <span className="chip chip--wait">{t("next")}</span> {t("phoneNotVerified")}{" "}
+                    <Link className="secondary-link" to="/signup?next=%2Fprofile">
+                      {t("verifyNumber")}
+                    </Link>
+                  </>
+                )}
               </li>
               <li>
                 <span className={`chip ${profile.driver ? "chip--good" : "chip--wait"}`}>

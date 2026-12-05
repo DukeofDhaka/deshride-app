@@ -7,6 +7,8 @@ import { Icon, type IconName } from "../components/Icons";
 
 const ICONS: Record<AppNotification["kind"], IconName> = {
   requestNew: "user",
+  requestSent: "clock",
+  bookingConfirmed: "tick",
   requestAccepted: "tick",
   requestDeclined: "back",
   requestExpired: "clock",
@@ -22,6 +24,8 @@ const ICONS: Record<AppNotification["kind"], IconName> = {
 function linkFor(n: AppNotification): string {
   switch (n.kind) {
     // Rider-side updates open that trip's own page.
+    case "requestSent":
+    case "bookingConfirmed":
     case "requestAccepted":
     case "rateTrip":
     case "requestExpired":

@@ -2332,6 +2332,108 @@ main {
   }
 }
 
+/* --- rider journey: sign-up, booking confirmation, area search ---------- */
+
+.page--narrow {
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.signup-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.signup-form__links {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.signup-form__links .secondary-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.field__input--code {
+  font-size: 1.5rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+.journey-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5);
+  border-radius: var(--r-l);
+  background: var(--good-bg);
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--good) 25%, transparent);
+}
+
+.journey-banner--wait {
+  background: var(--warn-bg);
+  border-color: color-mix(in srgb, var(--warn) 25%, transparent);
+}
+
+.journey-banner h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 1.2rem;
+}
+
+.journey-banner p {
+  margin: 0;
+}
+
+.journey-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.journey-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.signup-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.signup-prompt p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.ride-card__near {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.empty-state__driver {
+  font-size: 0.92rem;
+}
+
 /* --- rider journey ---------------------------------------------------------
    Results summary, empty states, the trip page (confirmation → status →
    rating), My rides tabs and trip rows, the home next-trip card and the

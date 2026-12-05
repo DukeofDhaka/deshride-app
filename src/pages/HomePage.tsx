@@ -149,8 +149,8 @@ export function HomePage() {
     }
   }
 
-  function runSearch(fromDistrict?: string, toDistrict?: string, when?: string) {
-    const params: Record<string, string> = { date: when ?? date, seats: String(seats) };
+  function runSearch(fromDistrict?: string, toDistrict?: string, when?: string, area: Record<string, string> = {}) {
+    const params: Record<string, string> = { date: when ?? date, seats: String(seats), ...area };
     if (fromDistrict) params.from = fromDistrict;
     if (toDistrict) params.to = toDistrict;
     rememberSearch({ from: fromDistrict, to: toDistrict, date: params.date });
@@ -159,7 +159,16 @@ export function HomePage() {
 
   function handleSearch(event: React.FormEvent) {
     event.preventDefault();
-    runSearch(from?.district, to?.district);
+    // Keep the exact area the rider picked (e.g. Uttara) so results can show
+    // how far each pickup is from it; the match itself is by district.
+    const area: Record<string, string> = {};
+    if (from && from.name !== from.district) {
+      area.fromArea = from.name;
+      area.fromLat = from.lat.toFixed(4);
+      area.fromLng = from.lng.toFixed(4);
+    }
+    if (to && to.name !== to.district) area.toArea = to.name;
+    runSearch(from?.district, to?.district, undefined, area);
   }
 
   function swap() {

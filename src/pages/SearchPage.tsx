@@ -13,7 +13,7 @@ import {
   searchRides,
   useStoreValue
 } from "../lib/store";
-import { segmentFare } from "../lib/geo";
+import { haversineKm, segmentFare } from "../lib/geo";
 import { localDateKey } from "../lib/time";
 import { useTranslation } from "../i18n";
 
@@ -45,6 +45,22 @@ export function SearchPage() {
   const toDistrict = params.get("to") ?? undefined;
   const date = params.get("date") ?? undefined;
   const seats = Math.max(1, Number(params.get("seats")) || 1);
+  // An exact area (e.g. Uttara) picked on the home screen: the match is by
+  // district, but cards show how far each pickup is from it.
+  const fromArea = params.get("fromArea") ?? undefined;
+  const toArea = params.get("toArea") ?? undefined;
+  const originLat = Number(params.get("fromLat"));
+  const originLng = Number(params.get("fromLng"));
+  const origin = fromArea && originLat && originLng ? { lat: originLat, lng: originLng } : null;
+
+  // How far this ride's pickup (for the rider's stretch) is from their area.
+  function pickupKm(ride: Ride): number | null {
+    if (!origin) return null;
+    const idx = routeIndices(ride, fromDistrict, toDistrict);
+    const stops = [ride.from, ...(ride.stops ?? []), ride.to];
+    const spot = stops[idx?.pickupIdx ?? 0];
+    return Math.max(1, Math.round(haversineKm(origin, spot)));
+  }
 
   const version = useStoreValue(dataVersion);
   const exact = useMemo(
@@ -72,21 +88,23 @@ export function SearchPage() {
 
   const base = exact.length > 0 ? exact : nearby;
   const [instantOnly, setInstantOnly] = useState(false);
-  const [sort, setSort] = useState<"time" | "price" | "rating">("time");
+  const [sort, setSort] = useState<"time" | "price" | "rating" | "near">(origin ? "near" : "time");
   const results = useMemo(() => {
     const filtered = instantOnly ? base.filter((r) => r.instantBook) : base;
     const sorted = [...filtered];
     if (sort === "price") sorted.sort((a, b) => a.pricePerSeat - b.pricePerSeat);
     if (sort === "rating") sorted.sort((a, b) => (liveDriverRating(b) ?? 0) - (liveDriverRating(a) ?? 0));
+    if (sort === "near") sorted.sort((a, b) => (pickupKm(a) ?? 0) - (pickupKm(b) ?? 0));
     return sorted;
-  }, [base, instantOnly, sort]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, instantOnly, sort, originLat, originLng]);
 
   const alertId = useStoreValue(() => findAlert(fromDistrict, toDistrict)?.id ?? null);
   const hasRoute = Boolean(fromDistrict || toDistrict);
   const nothingAtAll = base.length === 0;
   const filteredAway = !nothingAtAll && results.length === 0;
 
-  const title = [fromDistrict ?? t("anywhere"), toDistrict ?? t("anywhere")].join(" → ");
+  const title = [fromArea ?? fromDistrict ?? t("anywhere"), toArea ?? toDistrict ?? t("anywhere")].join(" → ");
   const formatDay = (key: string) =>
     new Date(`${key}T12:00:00`).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
   const dateLabel = date ? formatDay(date) : null;
@@ -111,7 +129,12 @@ export function SearchPage() {
   function renderCard(ride: Ride) {
     const idx = routeIndices(ride, fromDistrict, toDistrict);
     const segment = idx ? { ...idx, farePerSeat: segmentFare(ride, idx.pickupIdx, idx.dropoffIdx) } : undefined;
-    return <RideCard key={ride.id} ride={ride} segment={segment} query={segmentQuery} />;
+    const km = pickupKm(ride);
+    const hint =
+      km !== null && fromArea
+        ? t("kmFromArea", { km: km.toLocaleString(language === "bn" ? "bn-BD" : "en-GB"), area: fromArea })
+        : undefined;
+    return <RideCard key={ride.id} ride={ride} segment={segment} query={segmentQuery} hint={hint} />;
   }
 
   // Other-dates results read better grouped by day.
@@ -177,8 +200,9 @@ export function SearchPage() {
             <select
               className="field__input"
               value={sort}
-              onChange={(e) => setSort(e.target.value as "time" | "price" | "rating")}
+              onChange={(e) => setSort(e.target.value as "time" | "price" | "rating" | "near")}
             >
+              {origin && <option value="near">{t("sortNearest")}</option>}
               <option value="time">{t("sortEarliest")}</option>
               <option value="price">{t("sortCheapest")}</option>
               <option value="rating">{t("sortTopRated")}</option>
