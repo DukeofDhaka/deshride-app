@@ -133,6 +133,9 @@ describe('Demo mode keeps the journey alive', () => {
     expect(store.getRide('ride-seed-2')!.status).toBe('completed');
     expect(store.getBooking(b.id)!.payStatus).toBe('releasing');
     expect(store.myNotifications().some((n) => n.kind === 'rateTrip')).toBe(true);
+    // The rider isn't credited with the demo driver's trip.
+    expect(store.getStats().driverTrips).toBe(0);
+    expect(store.getStats().seatsFilled).toBe(0);
   });
 
   it('only the seeded demo drivers reply on their own', () => {

@@ -441,12 +441,16 @@ export function completeRide(id: string) {
         : b
     )
   );
-  const s = getStats();
-  updateStats(
-    { driverTrips: s.driverTrips + 1, seatsFilled: s.seatsFilled + seatsSold },
-    50 + 10 * seatsSold
-  );
   const ride = getRide(id);
+  // Stats are the current user's. In demo mode a seeded driver finishes the
+  // trip while the rider is the one using the app, so only credit a driver.
+  if (ride && ride.driver.id === myId()) {
+    const s = getStats();
+    updateStats(
+      { driverTrips: s.driverTrips + 1, seatsFilled: s.seatsFilled + seatsSold },
+      50 + 10 * seatsSold
+    );
+  }
   for (const b of acceptedBookings(id)) {
     pushNotification({ userId: b.guestId, kind: "rateTrip", bookingId: b.id, rideId: id });
   }
