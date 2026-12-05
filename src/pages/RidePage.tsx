@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { friendlyError } from "../lib/errors";
-import { PAYMENT_METHODS, getPaymentMethod, type PaymentMethodId } from "../data/paymentMethods";
+import { BOOKABLE_METHODS, DEFAULT_PAY_METHOD, PAYMENTS_LIVE, getPaymentMethod, type PaymentMethodId } from "../data/paymentMethods";
 import { estimateDuration, formatBDT, routeKm, segmentFare, stopTimes } from "../lib/geo";
 import {
   containsContactInfo,
@@ -87,7 +87,9 @@ export function RidePage() {
   }, []);
   const [draft] = useState(() => readDraft(rideId));
   const [seats, setSeats] = useState(draft?.seats ?? 1);
-  const [payMethod, setPayMethod] = useState<PaymentMethodId>(draft?.payMethod ?? "bkash");
+  const [payMethod, setPayMethod] = useState<PaymentMethodId>(
+    draft && BOOKABLE_METHODS.some((m) => m.id === draft.payMethod) ? draft.payMethod : DEFAULT_PAY_METHOD
+  );
   const [message, setMessage] = useState(draft?.message ?? "");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -407,7 +409,7 @@ export function RidePage() {
               </div>
 
               <div className="pay-options" role="radiogroup" aria-label={t("paymentMethodLabel")}>
-                {PAYMENT_METHODS.map((method) => (
+                {BOOKABLE_METHODS.map((method) => (
                   <button
                     key={method.id}
                     type="button"
@@ -443,7 +445,7 @@ export function RidePage() {
                   <p>{t("signUpToBookHint")}</p>
                 </div>
               )}
-              <p className="detail-note">{t("prototypePaymentNote")}</p>
+              {PAYMENTS_LIVE && <p className="detail-note">{t("prototypePaymentNote")}</p>}
             </form>
           )}
         </aside>
@@ -453,7 +455,7 @@ export function RidePage() {
         <div className="bookbar">
           <div>
             <strong>{formatBDT(farePerSeat * seats, lang)}</strong>
-            <span>{t("seatsForPrice", { seats, method: getPaymentMethod(payMethod).label })}</span>
+            <span>{t("seatsForPrice", { seats, method: (() => { const m = getPaymentMethod(payMethod); return m.labelKey ? t(m.labelKey) : m.label; })() })}</span>
           </div>
           <button
             type="button"
