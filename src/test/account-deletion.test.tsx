@@ -31,3 +31,17 @@ describe('account deletion', () => {
     expect(screen.getByRole('button', { name: 'Delete my account' })).toBeTruthy();
   });
 });
+
+describe('account deletion with a backend that has not connected yet', () => {
+  it('refuses and keeps the phone data, so the server account is not left behind', async () => {
+    const { setClientForTests } = await import('../lib/backend/client');
+    setClientForTests({} as never);
+    try {
+      store.saveProfile({ ...store.getProfile(), name: 'Rina' });
+      await expect(store.deleteMyAccount()).rejects.toThrow(store.ACCOUNT_DELETE_NOT_CONNECTED);
+      expect(store.getProfile().name).toBe('Rina');
+    } finally {
+      setClientForTests(null);
+    }
+  });
+});

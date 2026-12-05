@@ -1,6 +1,7 @@
 // Local-first data layer. Every read/write goes through this module so the
 // UI never touches storage directly — swapping in a real backend later means
 // reimplementing these functions against an API, nothing else.
+import { backendConfigured } from "./backend/client";
 import type {
   Booking,
   BookingStatus,
@@ -105,10 +106,17 @@ function pushRemote(op: string, args: Record<string, unknown> = {}) {
   });
 }
 
+export const ACCOUNT_DELETE_NOT_CONNECTED = "not-connected";
+
 // Deletes the account: on the server (which cancels upcoming trips, removes
 // private details and the sign-in) and then everything DeshRide keeps on this
 // phone. Throws if the server refuses, so the person can try again.
 export async function deleteMyAccount(): Promise<void> {
+  // With a backend configured but not connected yet (still signing in, or
+  // offline), clearing the phone would leave the server account behind.
+  if (backendConfigured() && !remote) {
+    throw new Error(ACCOUNT_DELETE_NOT_CONNECTED);
+  }
   if (remote) {
     await remote.call("delete_my_account", {});
   }

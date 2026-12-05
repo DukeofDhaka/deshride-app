@@ -34,7 +34,21 @@ export const cashStrings: { bn: Record<string, string>; en: Record<string, strin
     refundedChip: "বাতিল",
     stepRefunded: "বাতিল — কিছু দিতে হবে না",
     driverNoShowRefund: "ড্রাইভার না আসার রিপোর্ট করেছেন। আপনাকে কিছু দিতে হবে না।",
-    notif_rideCancelled: "রাইড বাতিল · {route}"
+    notif_rideCancelled: "রাইড বাতিল · {route}",
+    // Trip page and booking flow (i18n-rider.ts)
+    nextStepAccept: "ড্রাইভার রাজি হলে সিট নিশ্চিত; ভাড়া পিকআপে নগদে দেবেন",
+    stepConfirmedHint: "ভাড়া পিকআপে নগদে",
+    requestSentBody: "{driver}-এর হাতে উত্তর দেওয়ার জন্য {left} সময় আছে। আগে থেকে কোনো টাকা দিতে হয় না।",
+    bookedBody: "পিকআপের সময় ড্রাইভারকে {fare} নগদে দিন। আগে থেকে কোনো টাকা পাঠাবেন না।",
+    tripDoneBody: "{driver}-কে রেটিং দিন — পরের যাত্রীদের কাজে লাগবে।",
+    tripRefundedBody: "এই বুকিং বাতিল হয়েছে, আপনাকে কিছু দিতে হবে না। একই রুটে অন্য রাইড খুঁজে দেখুন।",
+    moneyUnpaid: "আগে থেকে কোনো টাকা দিতে হয় না।",
+    moneyHeld: "পিকআপের সময় ড্রাইভারকে নগদে ভাড়া দিন।",
+    moneyReleasing: "ট্রিপ শেষ। ড্রাইভারকে রেটিং দিন।",
+    moneyReleased: "ট্রিপ শেষ।",
+    moneyRefunded: "বাতিল — কিছু দিতে হবে না।",
+    cancelConfirmPaid: "বাতিল করবেন? {policy}",
+    signupTerms: "এগিয়ে গেলে আপনি দেশরাইডের নিরাপত্তা নিয়ম মেনে নিচ্ছেন: অ্যাপে দেখানো ভাড়াই পিকআপে দেবেন, আগে থেকে টাকা নয়, অ্যাপে কথা বলবেন এবং সবার সঙ্গে সম্মানের সঙ্গে আচরণ করবেন।"
   },
   en: {
     paymentCashLabel: "Cash",
@@ -67,6 +81,20 @@ export const cashStrings: { bn: Record<string, string>; en: Record<string, strin
     refundedChip: "Cancelled",
     stepRefunded: "Cancelled — nothing to pay",
     driverNoShowRefund: "You reported that the driver didn't come. You don't owe anything.",
-    notif_rideCancelled: "Your ride was cancelled · {route}"
+    notif_rideCancelled: "Your ride was cancelled · {route}",
+    // Trip page and booking flow (i18n-rider.ts)
+    nextStepAccept: "When the driver accepts, your seat is confirmed; you pay in cash at pickup",
+    stepConfirmedHint: "Pay cash at pickup",
+    requestSentBody: "{driver} has {left} to answer. You never pay anything in advance.",
+    bookedBody: "Pay the driver {fare} in cash at pickup. Don't send any money in advance.",
+    tripDoneBody: "Rate {driver} — it helps the next riders.",
+    tripRefundedBody: "This booking was cancelled and you don't owe anything. Try another ride on this route.",
+    moneyUnpaid: "Nothing is paid in advance.",
+    moneyHeld: "Pay the driver the fare in cash at pickup.",
+    moneyReleasing: "Trip done. Rate your driver.",
+    moneyReleased: "Trip completed.",
+    moneyRefunded: "Cancelled — nothing to pay.",
+    cancelConfirmPaid: "Cancel this booking? {policy}",
+    signupTerms: "By continuing you agree to DeshRide's safety rules: pay the fare shown in the app at pickup and never in advance, talk in the app, and treat everyone with respect."
   }
 };

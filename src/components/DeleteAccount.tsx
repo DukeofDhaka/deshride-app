@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { deleteMyAccount } from "../lib/store";
+import { ACCOUNT_DELETE_NOT_CONNECTED, deleteMyAccount } from "../lib/store";
 import { useTranslation } from "../i18n";
 
 // Google Play requires in-app account deletion for apps with sign-up.
@@ -16,7 +16,8 @@ export function DeleteAccount() {
       await deleteMyAccount();
       window.location.replace(import.meta.env.BASE_URL);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message === ACCOUNT_DELETE_NOT_CONNECTED ? t("deleteAccountNotConnected") : message);
       setStep("confirm");
     }
   }
