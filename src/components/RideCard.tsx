@@ -109,7 +109,7 @@ export function RideCard({
             </span>
           )}
           <span className={`chip ${left === 0 ? "chip--muted" : left === 1 ? "chip--wait" : "chip--good"}`}>
-            {left === 0 ? t("full") : left === 1 ? t("oneSeatLeft") : t("seatsCount", { count: left })}
+            {left === 0 ? t("full") : left === 1 ? t("oneSeatLeft") : t("seatsLeftCount", { count: left })}
           </span>
         </span>
       </div>

@@ -138,10 +138,30 @@ main {
   gap: var(--s-4);
 }
 
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
 .brand-lockup img {
-  width: 180px;
-  max-width: 46vw;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   display: block;
+}
+
+.brand-lockup__word {
+  font-family: var(--font-ui);
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--brand);
+}
+
+.brand-lockup__word span {
+  color: var(--accent);
 }
 
 .site-header__right {
@@ -550,9 +570,10 @@ main {
 .empty-state {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   gap: var(--s-3);
-  padding: var(--s-6);
+  padding: var(--s-8) var(--s-6);
   border-radius: var(--r-l);
   border: 1px dashed var(--line-strong);
   background: var(--surface);
@@ -566,7 +587,37 @@ main {
 
 .empty-state p {
   margin: 0;
+  max-width: 42ch;
   color: var(--muted);
+}
+
+/* A soft road-and-pin mark so empty screens read as designed, not broken. */
+.empty-state::before {
+  content: "";
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317463f' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z'/%3E%3Ccircle cx='12' cy='11' r='2.2'/%3E%3C/svg%3E")
+      center / 30px no-repeat,
+    var(--brand-soft);
+}
+
+.empty-state .primary-button {
+  margin-top: var(--s-1);
+}
+
+/* My rides: the "nothing here yet" line under each section heading. */
+.detail-panel > :is(h2, .series-head) + .detail-note:has(> .secondary-link) {
+  padding: var(--s-4);
+  border-radius: var(--r-m);
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  text-align: center;
+}
+
+.detail-note .secondary-link {
+  white-space: nowrap;
 }
 
 /* --- form fields ---------------------------------------------------------- */
@@ -606,6 +657,14 @@ main {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--fg);
+}
+
+.field__input::placeholder {
+  color: #8a9a95;
+}
+
+.field__input:hover:not(:focus):not(:disabled) {
+  border-color: var(--muted);
 }
 
 .field__input:focus {
@@ -2318,8 +2377,24 @@ main {
     min-height: 52px;
   }
 
-  .brand-lockup img {
-    width: 150px;
+  .brand-lockup__word {
+    font-size: 1.16rem;
+  }
+
+  .filter-bar {
+    flex-wrap: nowrap;
+  }
+
+  .filter-bar .pill {
+    white-space: nowrap;
+  }
+
+  .filter-bar__sort .field__label {
+    display: none;
+  }
+
+  .empty-state {
+    padding: var(--s-6) var(--s-5);
   }
 }
 
@@ -2329,5 +2404,81 @@ main {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* --- polish: touch feedback, file picker, numbers ---------------------------- */
+
+.ride-card:active,
+.route-tile:active,
+.trust-item:active,
+.notif:active {
+  transform: scale(0.99);
+}
+
+.ride-card,
+.route-tile,
+.notif {
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+
+.primary-button:active,
+.cta-button:active,
+.ghost-button:active,
+.pill:active {
+  transform: translateY(1px);
+}
+
+.primary-button:disabled,
+.cta-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.photo-picker input[type="file"] {
+  max-width: 100%;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.photo-picker input[type="file"]::file-selector-button {
+  margin-right: var(--s-3);
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.photo-picker input[type="file"]::file-selector-button:hover {
+  background: var(--surface-2);
+}
+
+.ride-card__price,
+.route-tl__time,
+.money-tile strong,
+.bookbar strong {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .bottom-nav {
+    background: rgba(255, 255, 255, 0.94);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 -4px 18px rgba(23, 70, 63, 0.06);
+  }
+
+  .bottom-nav__link.active {
+    font-weight: 700;
+  }
+
+  .site-header {
+    padding-top: calc(var(--s-3) + env(safe-area-inset-top, 0px));
   }
 }

@@ -77,7 +77,7 @@ export function SearchPage() {
         <h1>{title}</h1>
         <p>
           {exact.length > 0
-            ? `${exact.length} ${t("ridesCount")}${dateLabel ? ` · ${dateLabel}` : ""}`
+            ? `${t("ridesFound", { count: exact.length })}${dateLabel ? ` · ${dateLabel}` : ""}`
             : nearby.length > 0
               ? `${dateLabel ?? ""} ${t("nothingOnThatDay")}`
               : t("noRidesOnRoute")}

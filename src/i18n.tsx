@@ -64,9 +64,9 @@ const translations: Record<Language, Record<string, string>> = {
     via: 'হয়ে',
     msgToDriver: 'ড্রাইভারকে বার্তা (ঐচ্ছিক)',
     msgPlaceholder: 'যেমন: আমার একটা বড় ব্যাগ আছে, মহাখালী থেকে উঠবো…',
-    instantBook: 'ইনস্টান্ট বুক ⚡',
+    instantBook: 'ইনস্টান্ট বুক',
     instantBookHint: 'রিকোয়েস্ট নয় — সাথে সাথেই সিট কনফার্ম।',
-    bookNow: 'এখনই বুক করুন ⚡',
+    bookNow: 'এখনই বুক করুন',
     requestToBook: 'বুকিং রিকোয়েস্ট পাঠান',
     confirmAndRate: 'ট্রিপ কেমন ছিল? রেটিং দিয়ে পেমেন্ট রিলিজ করুন',
     releaseNow: 'রিলিজ করুন',
@@ -150,6 +150,8 @@ const translations: Record<Language, Record<string, string>> = {
     manageRequests: 'রিকোয়েস্ট দেখুন',
     yourRequest: 'আপনার রিকোয়েস্ট',
     seatsCount: '{count}টি সিট',
+    ridesFound: '{count}টি রাইড',
+    seatsLeftCount: '{count}টি সিট বাকি',
     status: 'অবস্থা:',
     waitingForDriver: 'ড্রাইভারের অপেক্ষায়',
     confirmedYouIn: 'কনফার্মড — আপনি যাচ্ছেন!',
@@ -258,7 +260,7 @@ const translations: Record<Language, Record<string, string>> = {
     upcomingRides: 'আসন্ন রাইড',
     seeAllRides: 'সব রাইড দেখুন →',
     noUpcoming: 'এখনো কোনো রাইড নেই — প্রথম রাইডটি আপনিই দিন।',
-    instantOnly: 'শুধু ইনস্টান্ট বুক ⚡',
+    instantOnly: 'শুধু ইনস্টান্ট বুক',
     sortBy: 'সাজান',
     sortEarliest: 'সবচেয়ে আগে',
     sortCheapest: 'সবচেয়ে সস্তা',
@@ -318,9 +320,9 @@ const translations: Record<Language, Record<string, string>> = {
     via: 'via',
     msgToDriver: 'Message to driver (optional)',
     msgPlaceholder: 'Example: I have one large bag and will board from Mohakhali...',
-    instantBook: 'Instant book ⚡',
+    instantBook: 'Instant book',
     instantBookHint: 'No request needed — seat confirms instantly.',
-    bookNow: 'Book now ⚡',
+    bookNow: 'Book now',
     requestToBook: 'Request to book',
     confirmAndRate: 'How was the trip? Rate it and release payment',
     releaseNow: 'Release now',
@@ -403,7 +405,11 @@ const translations: Record<Language, Record<string, string>> = {
     noRequestsYet: 'No requests yet. Share the route with people travelling that day.',
     manageRequests: 'Manage requests',
     yourRequest: 'Your request',
-    seatsCount: '{count} seat(s)',
+    seatsCount: '{count} seats',
+    seatsCount_one: '1 seat',
+    ridesFound: '{count} rides',
+    ridesFound_one: '1 ride',
+    seatsLeftCount: '{count} seats left',
     status: 'Status:',
     waitingForDriver: 'Waiting for driver',
     confirmedYouIn: "Confirmed — you're in",
@@ -512,7 +518,7 @@ const translations: Record<Language, Record<string, string>> = {
     upcomingRides: 'Upcoming rides',
     seeAllRides: 'See all rides →',
     noUpcoming: 'No rides yet — be the first to post one.',
-    instantOnly: 'Instant Book only ⚡',
+    instantOnly: 'Instant Book only',
     sortBy: 'Sort',
     sortEarliest: 'Earliest',
     sortCheapest: 'Cheapest',
@@ -522,6 +528,13 @@ const translations: Record<Language, Record<string, string>> = {
 
 Object.assign(translations.bn, extraStrings.bn);
 Object.assign(translations.en, extraStrings.en);
+
+// Bangla screens show Bangla numerals (৩টি সিট), matching times and fares.
+function localDigits(value: string | number, language: Language): string {
+  const text = String(value);
+  if (language !== 'bn' || typeof value !== 'number') return text;
+  return text.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+}
 
 const TranslationContext = createContext<TranslationContextType | undefined>(undefined);
 
@@ -555,10 +568,13 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   };
 
   const t = (key: string, values?: Record<string, string | number>) => {
-    const template = translations[language][key] || translations.en[key] || key;
+    // A "_one" variant, where one exists, gives "1 seat" instead of "1 seats".
+    const template =
+      (values?.count === 1 && translations[language][`${key}_one`]) ||
+      translations[language][key] || translations.en[key] || key;
     if (!values) return template;
     return Object.entries(values).reduce(
-      (text, [name, value]) => text.split(`{${name}}`).join(String(value)),
+      (text, [name, value]) => text.split(`{${name}}`).join(localDigits(value, language)),
       template
     );
   };
