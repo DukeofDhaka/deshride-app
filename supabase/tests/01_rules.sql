@@ -32,6 +32,42 @@ select public.upsert_my_profile('{"name":"Nusrat","phone":"01811000000","bio":"c
 select pg_temp.as_user(:'C');
 select public.upsert_my_profile('{"name":"Cyrus","phone":"01911000000"}');
 
+-- Driver review (0008): submitting an NID doesn't verify it, and an
+-- unreviewed driver's rides are hidden and can't be booked.
+do $$ begin
+  assert (select verified_nid from public.profiles where id = '11111111-1111-1111-1111-111111111111') = false, 'driver approved themselves';
+  assert (select is_driver from public.profiles where id = '11111111-1111-1111-1111-111111111111'), 'driver flag missing';
+end $$;
+select pg_temp.as_user(:'C');
+select public.upsert_my_profile('{"name":"Cyrus","phone":"01911000000","driver":{"ownerNid":"5555555555","plate":"X","carColor":"Red"},"verified":{"nid":true}}');
+do $$ begin
+  assert (select verified_nid from public.profiles where id = '33333333-3333-3333-3333-333333333333') = false, 'client set verified_nid';
+  assert public.my_driver_status() = 'pending', 'status should be pending';
+end $$;
+select public.create_ride('{"id":"ride-unlisted01","from":{"name":"Dhaka","district":"Dhaka","lat":23.75,"lng":90.38},
+  "to":{"name":"Sylhet","district":"Sylhet","lat":24.9,"lng":91.87},"departure":"2099-02-01T08:00:00Z","seatsTotal":2,
+  "pricePerSeat":1000,"car":"Axio","luggage":"small"}');
+do $$ begin
+  assert (select count(*) from public.rides where id = 'ride-unlisted01') = 1, 'driver can''t see own pending ride';
+end $$;
+select pg_temp.as_user(:'B');
+do $$ begin
+  assert (select count(*) from public.rides where id = 'ride-unlisted01') = 0, 'unreviewed driver''s ride visible';
+end $$;
+select pg_temp.expect_error($q$select public.request_booking('{"rideId":"ride-unlisted01","seats":1,"payMethod":"cash"}')$q$, 'Ride not found');
+select pg_temp.expect_error($q$select app.review_driver('33333333-3333-3333-3333-333333333333', true)$q$, 'permission denied');
+reset role;
+select app.review_driver('11111111-1111-1111-1111-111111111111', true);
+do $$ begin
+  assert (select count(*) from app.driver_review_queue where id = '33333333-3333-3333-3333-333333333333') = 1, 'C missing from review queue';
+  assert (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111' and kind = 'driverApproved') = 1, 'approval not notified';
+end $$;
+set role authenticated;
+select pg_temp.as_user(:'A');
+do $$ begin
+  assert public.my_driver_status() = 'approved', 'status should be approved';
+end $$;
+
 -- B can't see A's phone, NID or plate; can see their own.
 select pg_temp.as_user(:'B');
 do $$ begin
@@ -144,6 +180,11 @@ end $$;
 -- Completion, rating and no-show ------------------------------------------------------
 set role authenticated;
 select pg_temp.as_user(:'A');
+select pg_temp.expect_error($q$select public.complete_ride('ride-test000001')$q$, 'hasn''t started');
+reset role;
+update public.rides set departure = now() - interval '1 hour' where id = 'ride-test000001';
+set role authenticated;
+select pg_temp.as_user(:'A');
 select public.complete_ride('ride-test000001');
 select public.rate_passenger('bk-test0000b1', 5);
 select pg_temp.expect_error($q$select public.rate_passenger('bk-test0000b1', 4)$q$, 'Already rated');
@@ -175,6 +216,10 @@ reset role;
 set role authenticated;
 select pg_temp.as_user(:'D');
 select public.upsert_my_profile('{"name":"Dina","phone":"01611000000","driver":{"ownerNid":"9876543210","plate":"Dhaka Metro KA 22-3344","carColor":"Red"}}');
+reset role;
+select app.review_driver(:'D', true);
+set role authenticated;
+select pg_temp.as_user(:'D');
 select public.create_ride('{"id":"ride-test000010","from":{"name":"Dhaka","district":"Dhaka","lat":23.75,"lng":90.38},
   "to":{"name":"Rajshahi","district":"Rajshahi","lat":24.37,"lng":88.6},"departure":"2099-02-01T08:00:00Z","seatsTotal":2,
   "pricePerSeat":900,"car":"Allion","luggage":"small"}');

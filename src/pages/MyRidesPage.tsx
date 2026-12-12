@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DriverReviewNotice } from "../components/DriverReviewNotice";
 import { StarPicker } from "../components/StarPicker";
 import { useTimeLeft } from "../hooks/useTimeLeft";
 import { flushSync } from "react-dom";
@@ -83,6 +84,7 @@ function DrivingRide({
     .reduce((sum, b) => sum + b.seats * bookingFare(b, ride), 0);
   const done = ride.status === "completed";
   const departed = Date.now() >= Date.parse(ride.departure);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   return (
     <div className="manage-card">
@@ -102,19 +104,34 @@ function DrivingRide({
           <Link className="secondary-link" to={`/ride/${ride.id}`}>
             {t("view")}
           </Link>
-          {!done && (
-            <button
-              type="button"
-              className="ghost-button ghost-button--danger"
-              onClick={() => {
-                cancelRide(ride.id);
-              }}
-            >
+          {!done && !confirmCancel && (
+            <button type="button" className="ghost-button ghost-button--danger" onClick={() => setConfirmCancel(true)}>
               {t("cancelRide")}
             </button>
           )}
         </div>
       </div>
+
+      {!done && confirmCancel && (
+        <div className="banner banner--warn" role="alertdialog">
+          <p>{confirmed.length > 0 ? t("cancelRideConfirmBooked", { count: confirmed.length }) : t("cancelRideConfirm")}</p>
+          <span className="manage-card__actions">
+            <button
+              type="button"
+              className="ghost-button ghost-button--danger"
+              onClick={() => {
+                setConfirmCancel(false);
+                cancelRide(ride.id);
+              }}
+            >
+              {t("cancelRideYes")}
+            </button>
+            <button type="button" className="ghost-button" onClick={() => setConfirmCancel(false)}>
+              {t("keepRide")}
+            </button>
+          </span>
+        </div>
+      )}
 
       {confirmed.map((b) => {
         const seg = segmentLabel(b, ride);
@@ -174,7 +191,9 @@ function DrivingRide({
         );
       })}
 
-      {!done && heldTotal > 0 && (
+      {!done && !departed && heldTotal > 0 && <p className="detail-note">{t("completeAfterDeparture")}</p>}
+      {/* A trip can only be marked done once it has left (the server refuses earlier). */}
+      {!done && departed && heldTotal > 0 && (
         <button type="button" className="primary-button" onClick={() => completeRide(ride.id)}>
           {t("completeTripRelease", { amount: formatBDT(heldTotal, lang) })}
         </button>
@@ -402,6 +421,7 @@ export function MyRidesPage() {
 
       {error && <div className="banner banner--warn">{error}</div>}
 
+      {tab === "driving" && <DriverReviewNotice />}
       {tab === "driving" && (
       <div className="detail-panel">
         <div className="series-head">

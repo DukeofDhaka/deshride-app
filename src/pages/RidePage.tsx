@@ -5,6 +5,7 @@ import { BOOKABLE_METHODS, DEFAULT_PAY_METHOD, PAYMENTS_LIVE, getPaymentMethod, 
 import { estimateDuration, formatBDT, routeKm, segmentFare, stopTimes } from "../lib/geo";
 import {
   containsContactInfo,
+  driverStatus,
   getProfile,
   getRide,
   isSignedUp,
@@ -15,6 +16,7 @@ import {
   routeIndices,
   seatsLeft
 } from "../lib/store";
+import { DriverReviewNotice } from "../components/DriverReviewNotice";
 import { useTranslation } from "../i18n";
 import { Icon, type IconName } from "../components/Icons";
 import { RouteTimeline } from "../components/RouteTimeline";
@@ -175,11 +177,12 @@ export function RidePage() {
 
   return (
     <section className={`page page--ride${showBookBar ? " page--with-bookbar" : ""}`}>
-      {justPosted && (
+      {justPosted && driverStatus() !== "pending" && (
         <div className="banner banner--good">
           {t("rideLive", { from: ride.from.district, to: ride.to.district })}
         </div>
       )}
+      {ride.driver.id === getProfile().id && <DriverReviewNotice />}
 
       {welcome && !myBooking && (
         <div className="banner banner--good" role="status">

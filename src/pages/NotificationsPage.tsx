@@ -18,7 +18,9 @@ const ICONS: Record<AppNotification["kind"], IconName> = {
   alertMatch: "bell",
   seatOffer: "car",
   rideCancelled: "flag",
-  bookingCancelled: "flag"
+  bookingCancelled: "flag",
+  driverApproved: "tick",
+  driverNotApproved: "flag"
 };
 
 function linkFor(n: AppNotification): string {
@@ -43,6 +45,10 @@ function linkFor(n: AppNotification): string {
       return "/rides?tab=driving";
     case "seatOffer":
       return "/rides?tab=riding";
+    case "driverApproved":
+      return "/rides?tab=driving";
+    case "driverNotApproved":
+      return "/profile";
     default:
       return n.rideId ? `/ride/${n.rideId}` : "/rides";
   }

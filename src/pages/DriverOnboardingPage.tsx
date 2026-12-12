@@ -1,5 +1,6 @@
 import { PAYMENTS_LIVE } from "../data/paymentMethods";
 import { useState } from "react";
+import { backendConfigured } from "../lib/backend/client";
 import { Link, useNavigate } from "react-router-dom";
 import {
   clearRideDraft,
@@ -87,7 +88,9 @@ export function DriverOnboardingPage() {
         payoutNumber: PAYMENTS_LIVE ? (payoutNumber.trim() || phone.trim()) || undefined : undefined,
         completedAt: new Date().toISOString()
       },
-      verified: { ...profile.verified, nid: true, licence: true }
+      // Online, only DeshRide's review marks the NID as checked (migration
+      // 0008); the on-device demo has no reviewer.
+      verified: backendConfigured() ? profile.verified : { ...profile.verified, nid: true, licence: true }
     });
 
     const pendingRide = loadRideDraft();

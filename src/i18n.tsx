@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { extraStrings } from './i18n-extra';
 import { riderStrings } from './i18n-rider';
 import { cashStrings } from './i18n-cash';
+import { launchStrings } from './i18n-launch';
 import { PAYMENTS_LIVE } from './data/paymentMethods';
 
 type Language = 'bn' | 'en';
@@ -529,6 +530,8 @@ Object.assign(translations.bn, extraStrings.bn);
 Object.assign(translations.en, extraStrings.en);
 Object.assign(translations.bn, riderStrings.bn);
 Object.assign(translations.en, riderStrings.en);
+Object.assign(translations.bn, launchStrings.bn);
+Object.assign(translations.en, launchStrings.en);
 // Cash beta wording replaces the escrow wording until in-app payments go live.
 if (!PAYMENTS_LIVE) {
   Object.assign(translations.bn, cashStrings.bn);
@@ -595,3 +598,6 @@ export function useTranslation() {
   }
   return context;
 }
+
+// The merged dictionaries, for wording checks in tests.
+export const translationsForTests = translations;

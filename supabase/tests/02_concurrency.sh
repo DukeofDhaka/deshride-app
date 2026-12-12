@@ -8,6 +8,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '$D', false);
 select public.upsert_my_profile('{"name":"Driver D","driver":{"plate":"X","carColor":"Red"}}');
 reset role;
+select app.review_driver('$D', true);
 insert into public.user_stats (user_id, seats_filled) values ('$D', 5) on conflict (user_id) do update set seats_filled = 5;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '$D', false);

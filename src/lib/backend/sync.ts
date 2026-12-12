@@ -10,7 +10,7 @@
 // file (and client.ts) against the new API, nothing else.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Profile } from "../../types";
-import { getProfile, replaceCache, setRemote, TRUST_KEY } from "../store";
+import { DRIVER_STATUS_KEY, getProfile, replaceCache, setRemote, TRUST_KEY } from "../store";
 import { getClient } from "./client";
 import {
   alertFromRow,
@@ -62,7 +62,7 @@ async function must<T>(p: PromiseLike<{ data: T | null; error: { message: string
 // Pull everything this user may see. Row-level security does the filtering.
 export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
   const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-  const [upcoming, mine, bookings, notifications, alerts, blocks, requests, offers, stats, pub, priv] =
+  const [upcoming, mine, bookings, notifications, alerts, blocks, requests, offers, stats, pub, priv, driverStatus] =
     await Promise.all([
       must<any[]>(db.from("rides").select("*").eq("status", "active").gt("departure", since).order("departure").limit(500)),
       must<any[]>(db.from("rides").select("*").eq("driver_id", me).order("departure", { ascending: false }).limit(200)),
@@ -74,7 +74,8 @@ export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
       must<any[]>(db.from("ride_request_offers").select("*")),
       must<any[]>(db.from("user_stats").select("*").eq("user_id", me)),
       must<any[]>(db.from("profiles").select("*").eq("id", me)),
-      must<any[]>(db.from("profiles_private").select("*").eq("id", me))
+      must<any[]>(db.from("profiles_private").select("*").eq("id", me)),
+      must<string>(db.rpc("my_driver_status"))
     ]);
 
   // Rides behind my bookings may have finished or been cancelled; fetch those too.
@@ -113,6 +114,7 @@ export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
     seatsFilled: s?.seats_filled ?? 0
   });
   replaceCache("deshride.profile.v1", profileFromRows(pub[0] ?? null, priv[0] ?? null, getProfile()));
+  replaceCache(DRIVER_STATUS_KEY, typeof driverStatus === "string" ? driverStatus : "none");
 }
 
 // Coalesce bursts of changes (one booking touches several tables) into one pull.

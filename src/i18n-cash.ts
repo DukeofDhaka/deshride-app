@@ -48,7 +48,18 @@ export const cashStrings: { bn: Record<string, string>; en: Record<string, strin
     moneyReleased: "ট্রিপ শেষ।",
     moneyRefunded: "বাতিল — কিছু দিতে হবে না।",
     cancelConfirmPaid: "বাতিল করবেন? {policy}",
-    signupTerms: "এগিয়ে গেলে আপনি দেশরাইডের নিরাপত্তা নিয়ম মেনে নিচ্ছেন: অ্যাপে দেখানো ভাড়াই পিকআপে দেবেন, আগে থেকে টাকা নয়, অ্যাপে কথা বলবেন এবং সবার সঙ্গে সম্মানের সঙ্গে আচরণ করবেন।"
+    signupTerms: "এগিয়ে গেলে আপনি দেশরাইডের নিরাপত্তা নিয়ম মেনে নিচ্ছেন: অ্যাপে দেখানো ভাড়াই পিকআপে দেবেন, আগে থেকে টাকা নয়, অ্যাপে কথা বলবেন এবং সবার সঙ্গে সম্মানের সঙ্গে আচরণ করবেন।",
+    // Driver side and receipts
+    completeTripRelease: "ট্রিপ শেষ হয়েছে — চিহ্নিত করুন",
+    fareReleasing: " · ট্রিপ শেষ",
+    earnReleasing: "শেষ হওয়া ট্রিপ",
+    earnPaid: "নগদে পেয়েছেন",
+    noEarningsYet: "এখনো কোনো শেষ হওয়া ট্রিপ নেই।",
+    refundLine: "বাতিল ({pct}%)",
+    totalPaid: "মোট ভাড়া — {method}, পিকআপে",
+    whereMoneyIs: "বুকিংয়ের অবস্থা",
+    tripNoChargeBody: "আপনাকে কিছু দিতে হবে না। একই রুটে অন্য রাইড খুঁজে দেখুন।",
+    cancelConfirmFree: "রিকোয়েস্ট তুলে নেবেন? আপনাকে কিছু দিতে হবে না।",
   },
   en: {
     paymentCashLabel: "Cash",
@@ -95,6 +106,17 @@ export const cashStrings: { bn: Record<string, string>; en: Record<string, strin
     moneyReleased: "Trip completed.",
     moneyRefunded: "Cancelled — nothing to pay.",
     cancelConfirmPaid: "Cancel this booking? {policy}",
-    signupTerms: "By continuing you agree to DeshRide's safety rules: pay the fare shown in the app at pickup and never in advance, talk in the app, and treat everyone with respect."
+    signupTerms: "By continuing you agree to DeshRide's safety rules: pay the fare shown in the app at pickup and never in advance, talk in the app, and treat everyone with respect.",
+    // Driver side and receipts
+    completeTripRelease: "Mark this trip as completed",
+    fareReleasing: " · trip completed",
+    earnReleasing: "Completed trips",
+    earnPaid: "Collected in cash",
+    noEarningsYet: "No completed trips yet.",
+    refundLine: "Cancelled ({pct}%)",
+    totalPaid: "Total fare — {method}, at pickup",
+    whereMoneyIs: "Booking status",
+    tripNoChargeBody: "You don't owe anything. Try another ride on this route.",
+    cancelConfirmFree: "Withdraw this request? You don't owe anything.",
   }
 };

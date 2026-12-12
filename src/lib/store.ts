@@ -1003,6 +1003,21 @@ export function liveDriverRating(ride: Ride): number | null {
   return driverRating(ride.driver.id).avg ?? ride.driver.rating;
 }
 
+// Driver review (supabase/migrations/0008). Online, a new driver's rides stay
+// hidden from riders until DeshRide has checked their NID and plate. The
+// on-device demo has no reviewer, so a demo driver counts as approved.
+export const DRIVER_STATUS_KEY = "deshride.driver-status.v1";
+export type DriverStatus = "none" | "pending" | "approved" | "listed";
+
+export function driverStatus(): DriverStatus {
+  const profile = load<Profile | null>(KEYS.profile, null);
+  if (!profile?.driver) return "none";
+  if (!backendConfigured()) return "approved";
+  const s = load<DriverStatus | null>(DRIVER_STATUS_KEY, null);
+  // Just submitted and not pulled yet: the server starts every driver in review.
+  return s && s !== "none" ? s : "pending";
+}
+
 // Online, ratings and reliability are computed by the server (the raw rows
 // aren't visible to other users) and cached here per user id.
 export const TRUST_KEY = "deshride.trust.v1";
@@ -1055,7 +1070,7 @@ export function earnedBadges(): string[] {
   const profile = getProfile();
   const { avg, count } = driverRating(profile.id);
   const badges: string[] = [];
-  if (profile.driver) badges.push("badgeVerifiedDriver");
+  if (profile.driver && driverStatus() === "approved") badges.push("badgeVerifiedDriver");
   if (s.driverTrips + s.guestTrips >= 1) badges.push("badgeFirstTrip");
   if (s.driverTrips >= 5) badges.push("badgeFiveTrips");
   if (instantBookUnlocked()) badges.push("badgeInstantBook");
@@ -1142,7 +1157,9 @@ export type NotificationKind =
   | "alertMatch"
   | "seatOffer"
   | "rideCancelled"
-  | "bookingCancelled";
+  | "bookingCancelled"
+  | "driverApproved"
+  | "driverNotApproved";
 
 export interface AppNotification {
   id: string;

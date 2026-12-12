@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { formatBDT } from "../lib/geo";
 import { COMMISSION_RATE, driverEarnings, getProfile } from "../lib/store";
 import { useTranslation } from "../i18n";
+import { PAYMENTS_LIVE } from "../data/paymentMethods";
 
 export function EarningsPage() {
   const { language, t } = useTranslation();
@@ -22,27 +23,40 @@ export function EarningsPage() {
           <span>{t("earnHeld")}</span>
           <strong>{formatBDT(held, lang)}</strong>
         </div>
-        <div className="money-tile">
-          <span>{t("earnReleasing")}</span>
-          <strong>{formatBDT(releasing, lang)}</strong>
-        </div>
-        <div className="money-tile">
-          <span>{t("earnPaid")}</span>
-          <strong>{formatBDT(paid, lang)}</strong>
-        </div>
+        {PAYMENTS_LIVE ? (
+          <>
+            <div className="money-tile">
+              <span>{t("earnReleasing")}</span>
+              <strong>{formatBDT(releasing, lang)}</strong>
+            </div>
+            <div className="money-tile">
+              <span>{t("earnPaid")}</span>
+              <strong>{formatBDT(paid, lang)}</strong>
+            </div>
+          </>
+        ) : (
+          // Cash beta: riders pay the driver directly, so a finished trip is
+          // simply money the driver has already collected.
+          <div className="money-tile">
+            <span>{t("earnPaid")}</span>
+            <strong>{formatBDT(releasing + paid, lang)}</strong>
+          </div>
+        )}
       </div>
 
-      <div className="detail-panel">
-        <h2>{t("payoutTo")}</h2>
-        <p className="detail-note">
-          {payout?.payoutNumber
-            ? t("payoutAccount", { method: payout.payoutMethod === "nagad" ? "Nagad" : "bKash", number: payout.payoutNumber })
-            : t("payoutMissing")}{" "}
-          <Link className="secondary-link" to="/driver-onboarding">
-            {t("editPayout")}
-          </Link>
-        </p>
-      </div>
+      {PAYMENTS_LIVE && (
+        <div className="detail-panel">
+          <h2>{t("payoutTo")}</h2>
+          <p className="detail-note">
+            {payout?.payoutNumber
+              ? t("payoutAccount", { method: payout.payoutMethod === "nagad" ? "Nagad" : "bKash", number: payout.payoutNumber })
+              : t("payoutMissing")}{" "}
+            <Link className="secondary-link" to="/driver-onboarding">
+              {t("editPayout")}
+            </Link>
+          </p>
+        </div>
+      )}
 
       <div className="detail-panel">
         <h2>{t("perTrip")}</h2>
