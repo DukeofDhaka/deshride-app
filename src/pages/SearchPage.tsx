@@ -14,7 +14,7 @@ import {
   useStoreValue
 } from "../lib/store";
 import { haversineKm, segmentFare } from "../lib/geo";
-import { localDateKey } from "../lib/time";
+import { rideDateKey } from "../lib/time";
 import { useTranslation } from "../i18n";
 
 function EmptyRoadArt() {
@@ -142,7 +142,7 @@ export function SearchPage() {
     if (exact.length > 0) return [{ key: date ?? "", rides: results }];
     const map = new Map<string, Ride[]>();
     for (const r of results) {
-      const k = localDateKey(r.departure);
+      const k = rideDateKey(r.departure);
       map.set(k, [...(map.get(k) ?? []), r]);
     }
     return [...map.entries()].map(([key, rides]) => ({ key, rides }));

@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { useEffect, useState } from "react";
 import { DriverReviewNotice } from "../components/DriverReviewNotice";
 import { StarPicker } from "../components/StarPicker";
@@ -36,6 +37,7 @@ import { PayInAppNotice } from "../components/PayInAppNotice";
 
 function formatDeparture(iso: string, language: string): string {
   return new Date(iso).toLocaleString(language === "bn" ? "bn-BD" : "en-GB", {
+    timeZone: RIDE_TIME_ZONE,
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -293,8 +295,8 @@ function TripRow({
     <div className={`trip-row trip-row--${tone}`}>
       <Link className="trip-row__main" to={`/booking/${booking.id}`}>
         <span className="trip-row__date" aria-hidden="true">
-          <b>{dep.toLocaleDateString(locale, { day: "numeric" })}</b>
-          <small>{dep.toLocaleDateString(locale, { month: "short" })}</small>
+          <b>{dep.toLocaleDateString(locale, { timeZone: RIDE_TIME_ZONE, day: "numeric" })}</b>
+          <small>{dep.toLocaleDateString(locale, { timeZone: RIDE_TIME_ZONE, month: "short" })}</small>
         </span>
         <span className="trip-row__body">
           <strong>{seg ?? `${ride.from.name} → ${ride.to.name}`}</strong>
