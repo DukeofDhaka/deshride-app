@@ -10,7 +10,7 @@
 // file (and client.ts) against the new API, nothing else.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Profile } from "../../types";
-import { getProfile, replaceCache, setRemote, TRUST_KEY } from "../store";
+import { DRIVER_STATUS_KEY, getProfile, replaceCache, setRemote, TRUST_KEY } from "../store";
 import { getClient } from "./client";
 import {
   alertFromRow,
@@ -44,6 +44,10 @@ let again = false;
 // Writes still on their way to the server. A pull now would briefly drop
 // their optimistic rows from the cache, so pulls wait until these land.
 let pendingWrites = 0;
+// Counts writes sent. A pull that ran while a write went out may hold rows
+// from before that write; its result is dropped and the pull runs again.
+let writeSeq = 0;
+let retryDelay = 3000;
 
 function emitConnection(online: boolean) {
   try {
@@ -60,9 +64,9 @@ async function must<T>(p: PromiseLike<{ data: T | null; error: { message: string
 }
 
 // Pull everything this user may see. Row-level security does the filtering.
-export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
+export async function pullAll(db: SupabaseClient, me: string, stillCurrent: () => boolean = () => true): Promise<boolean> {
   const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-  const [upcoming, mine, bookings, notifications, alerts, blocks, requests, offers, stats, pub, priv] =
+  const [upcoming, mine, bookings, notifications, alerts, blocks, requests, offers, stats, pub, priv, driverStatus] =
     await Promise.all([
       must<any[]>(db.from("rides").select("*").eq("status", "active").gt("departure", since).order("departure").limit(500)),
       must<any[]>(db.from("rides").select("*").eq("driver_id", me).order("departure", { ascending: false }).limit(200)),
@@ -74,7 +78,8 @@ export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
       must<any[]>(db.from("ride_request_offers").select("*")),
       must<any[]>(db.from("user_stats").select("*").eq("user_id", me)),
       must<any[]>(db.from("profiles").select("*").eq("id", me)),
-      must<any[]>(db.from("profiles_private").select("*").eq("id", me))
+      must<any[]>(db.from("profiles_private").select("*").eq("id", me)),
+      must<string>(db.rpc("my_driver_status"))
     ]);
 
   // Rides behind my bookings may have finished or been cancelled; fetch those too.
@@ -97,6 +102,7 @@ export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
   requests.forEach((q) => people.add(q.rider_id));
   const trustRows = await must<any[]>(db.from("trust_summary").select("*").in("user_id", [...people]));
 
+  if (!stillCurrent()) return false;
   replaceCache("deshride.rides.v1", [...known.values()].map(rideFromRow));
   replaceCache("deshride.bookings.v1", bookings.map(bookingFromRow));
   replaceCache("deshride.messages.v1", messages.map(messageFromRow));
@@ -113,6 +119,8 @@ export async function pullAll(db: SupabaseClient, me: string): Promise<void> {
     seatsFilled: s?.seats_filled ?? 0
   });
   replaceCache("deshride.profile.v1", profileFromRows(pub[0] ?? null, priv[0] ?? null, getProfile()));
+  replaceCache(DRIVER_STATUS_KEY, typeof driverStatus === "string" ? driverStatus : "none");
+  return true;
 }
 
 // Coalesce bursts of changes (one booking touches several tables) into one pull.
@@ -133,8 +141,12 @@ async function refreshNow(db: SupabaseClient, me: string) {
     again = true;
     return inflight;
   }
-  inflight = pullAll(db, me)
-    .then(() => emitConnection(true))
+  const seq = writeSeq;
+  inflight = pullAll(db, me, () => seq === writeSeq && pendingWrites === 0)
+    .then((applied) => {
+      if (!applied) again = true;
+      emitConnection(true);
+    })
     .catch(() => emitConnection(false))
     .finally(() => {
       inflight = null;
@@ -156,14 +168,29 @@ export async function startSync(): Promise<void> {
 
   let session = (await db.auth.getSession()).data.session;
   if (!session) {
-    const { data, error } = await db.auth.signInAnonymously();
+    const { data, error } = await db.auth.signInAnonymously().catch((e: unknown) => ({
+      data: { session: null },
+      error: e
+    }));
     if (error || !data.session) {
+      // No network when the app opened, or the server was busy. Anything done
+      // meanwhile waits in the outbox (store.ts); try again shortly, and as
+      // soon as the phone is back online.
       started = false;
       emitConnection(false);
+      const again = () => {
+        window.removeEventListener("online", again);
+        clearTimeout(timer);
+        void startSync();
+      };
+      const timer = setTimeout(again, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 60000);
+      window.addEventListener("online", again);
       return;
     }
     session = data.session;
   }
+  retryDelay = 3000;
   const me = session.user.id;
 
   // The account id becomes the profile id. Anything typed in before the
@@ -177,29 +204,30 @@ export async function startSync(): Promise<void> {
   // Writes go out one at a time, in the order they happened, so e.g. the
   // driver profile always reaches the server before the ride that needs it.
   let queue: Promise<unknown> = Promise.resolve();
-  setRemote({
-    call: (op, args) => {
-      pendingWrites += 1;
-      const run = queue
-        .then(async () => {
-          const { error } = await db.rpc(op, args);
-          if (error) throw new Error(error.message);
-        })
-        .finally(() => {
-          pendingWrites -= 1;
-          scheduleRefresh(db, me);
-        });
-      queue = run.catch(() => undefined);
-      return run;
-    },
-    refresh: () => scheduleRefresh(db, me, 0)
-  });
+  const call = (op: string, args: Record<string, unknown>) => {
+    pendingWrites += 1;
+    writeSeq += 1;
+    const run = queue
+      .then(async () => {
+        const { error } = await db.rpc(op, args);
+        if (error) throw new Error(error.message);
+      })
+      .finally(() => {
+        pendingWrites -= 1;
+        scheduleRefresh(db, me);
+      });
+    queue = run.catch(() => undefined);
+    return run;
+  };
 
   // Make sure the server has a profile row before anything references it.
-  const p = getProfile();
-  await db.rpc("upsert_my_profile", { p }).then(({ error }) => {
-    if (error) emitConnection(false);
-  });
+  // This goes through the same ordered queue as every other write: sent on
+  // its own, it could land after a sign-up made while it was in flight and
+  // put back the empty name it was read with.
+  const profileReady = call("upsert_my_profile", { p: getProfile() }).catch(() => emitConnection(false));
+  // Then anything done before the connection was up (the outbox).
+  setRemote({ call, refresh: () => scheduleRefresh(db, me, 0) });
+  await profileReady;
 
   await refreshNow(db, me);
 

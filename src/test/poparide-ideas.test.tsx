@@ -5,7 +5,7 @@ import App from '../App';
 import { TranslationProvider } from '../i18n';
 import * as store from '../lib/store';
 import { segmentFare } from '../lib/geo';
-import { localDateKey } from '../lib/time';
+import { rideDateKey, rideDeparture, rideDayOffset } from '../lib/time';
 import type { Ride } from '../types';
 
 function renderApp(route = '/') {
@@ -193,7 +193,7 @@ describe('Report & block', () => {
 
 describe('Seat requests', () => {
   it('a rider posts a request, a driver offers a matching ride, the rider is told', () => {
-    const date = localDateKey(new Date(Date.now() + 48 * 3600 * 1000));
+    const date = rideDateKey(new Date(Date.now() + 48 * 3600 * 1000));
     becomeUser('rider-1', 'Rider One');
     const req = store.postRideRequest({ from: CUMILLA, to: CTG, date, seats: 1 });
     becomeUser('drv-1', 'Driver One');
@@ -225,19 +225,17 @@ describe('Repeating rides', () => {
 
   it('a series keeps the time of day and cancelling it only touches future rides', () => {
     becomeUser('drv-1', 'Driver One');
-    const base = new Date(Date.now() + 24 * 3600 * 1000);
-    base.setHours(5, 30, 0, 0);
-    const d2 = new Date(base);
-    d2.setDate(d2.getDate() + 7);
+    const base = rideDeparture(rideDateKey(new Date(Date.now() + 86_400_000)), '05:30');
+    const d2 = new Date(base.getTime() + 7 * 86_400_000);
     const rides = store.createRideSeries({ ...seriesInput(), departure: base.toISOString() }, [
-      localDateKey(base),
-      localDateKey(d2)
+      rideDateKey(base),
+      rideDateKey(d2)
     ]);
     expect(rides).toHaveLength(2);
     expect(rides[0].seriesId).toBeDefined();
     expect(rides[0].seriesId).toBe(rides[1].seriesId);
-    expect(new Date(rides[1].departure).getHours()).toBe(5);
-    expect(localDateKey(rides[1].departure)).toBe(localDateKey(d2));
+    expect(rides[1].departure).toBe(rideDayOffset(base, rideDateKey(d2)).toISOString());
+    expect(rideDateKey(rides[1].departure)).toBe(rideDateKey(d2));
     backdate(rides[0].id);
     expect(store.cancelRideSeries(rides[0].seriesId!)).toBe(1);
     expect(store.getRide(rides[0].id)!.status).toBe('active');

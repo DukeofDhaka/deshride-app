@@ -17,8 +17,11 @@ The app code is the same in both modes. Pages call `src/lib/store.ts` as before.
 | Booking rules | `supabase/migrations/0004_functions.sql` | All writes run as Postgres functions: seat checks under a row lock, blocks, expiry, refunds, no-shows, ratings, chat. |
 | Background jobs and live updates | `supabase/migrations/0005_cron_realtime.sql` | A `pg_cron` sweep runs every 5 minutes (expire requests, release fares, send trip reminders). Live updates use Supabase Realtime. |
 | Booking cut-off | `supabase/migrations/0006_book_until_departure.sql` | Requests close at departure time (0004 allowed 12 hours after). |
-| Demo rides | `supabase/seed.sql` | Five rides from clearly marked demo drivers. Re-run it to refresh their dates. |
-| One-paste setup | `supabase/setup-all.sql` | All of the above in one file, built by `scripts/build-setup-sql.sh`. |
+| Cash beta, account deletion | `supabase/migrations/0007_cash_beta_and_account_deletion.sql` | `pay_method = 'cash'`, and `delete_my_account()`. |
+| Driver review, trip rules | `supabase/migrations/0008_driver_review_and_trip_rules.sql` | New drivers stay hidden until approved; trips complete only after departure. |
+| Demo rides | `supabase/seed.sql` | Five rides from clearly marked demo drivers, for a demo project only. Re-run it to refresh their dates. |
+| Remove demo rides | `supabase/remove-demo.sql` | Deletes the demo rides. Run it before real riders use a project that had them. |
+| One-paste setup | `supabase/setup-all.sql` | Every migration in one file, built by `scripts/build-setup-sql.sh`. No demo rides. |
 | App side | `src/lib/backend/` | `client.ts` (connection), `mappers.ts` (rows ↔ app types), `sync.ts` (sign-in, pull, live updates, writes). |
 
 ## Set up a free project (one time, about 10 minutes)
@@ -28,7 +31,7 @@ The app code is the same in both modes. Pages call `src/lib/store.ts` as before.
    - **Database password:** save it somewhere safe.
 2. **Allow automatic sign-in.** Go to **Authentication → Sign In / Providers** and turn on **Allow anonymous sign-ins**. Each phone then gets an account automatically on first open.
 3. **Turn on the scheduler.** Go to **Database → Extensions**, find **pg_cron** and enable it. The setup file schedules the 5-minute sweep only when pg_cron is available.
-4. **Run the setup file.** Open `supabase/setup-all.sql`, paste all of it into **SQL Editor** and press **Run**. It holds every migration and the demo rides in one file, and it is safe to run again.
+4. **Run the setup file.** Open `supabase/setup-all.sql`, paste all of it into **SQL Editor** and press **Run**. It holds every migration in one file and is safe to run again. It adds no demo rides, so the project is ready for real riders; paste `supabase/seed.sql` afterwards only for a demo project.
    - To check the scheduler, run `select jobname, schedule from cron.job;` in the SQL Editor. It should list `deshride-sweep`.
    - **CLI instead:** run these one at a time:
      ```bash
@@ -38,9 +41,9 @@ The app code is the same in both modes. Pages call `src/lib/store.ts` as before.
      npx supabase@2.121.0 link --project-ref <your-project-ref>
      ```
      ```bash
-     npx supabase@2.121.0 db push --include-seed
+     npx supabase@2.121.0 db push            # add --include-seed only for a demo project
      ```
-   - After changing a migration or the seed, rebuild the file with `scripts/build-setup-sql.sh`. `supabase/tests/run.sh` fails if it is out of date.
+   - After changing a migration, rebuild the file with `scripts/build-setup-sql.sh`. `supabase/tests/run.sh` fails if it is out of date.
 5. **Copy the keys.** Go to **Project Settings → API** and copy the **Project URL** and the **anon public** key. The anon key is meant to be public: row-level security decides what each user can see.
 6. **Tell the app.** Do whichever you need:
    - **Local development:** copy `.env.example` to `.env.local` and fill both values.
@@ -51,6 +54,35 @@ The app code is the same in both modes. Pages call `src/lib/store.ts` as before.
 The free plan gives a 500 MB database, 50,000 monthly users and 2 projects.
 
 **A free project pauses after 7 days with no traffic.** Press **Restore** in the dashboard to wake it. It also has no automatic backups. Move to the US$25/month plan once real riders depend on it.
+
+## Approving drivers (every new driver)
+
+A new driver can post rides straight away, but **riders don't see those rides
+until you approve the driver**. The driver sees "ID check in progress" and is
+notified when approved. Until now the app marked anyone who typed an NID as
+"verified"; migration 0008 stopped that.
+
+1. In Supabase, open **SQL Editor** and run:
+   ```sql
+   select * from app.driver_review_queue;
+   ```
+   It lists each waiting driver: name, phone, owner and driver NID, plate,
+   car colour, whether there is a car photo, and how many rides are waiting.
+2. Check the NID and plate. For the beta, phone the driver on the listed
+   number and ask them to show the NID card and the car's registration
+   (BRTA blue book) on a video call. Later the NID check can use the
+   Porichoy API (see `docs/feasibility/03-android-launch-and-payments.md`).
+3. Approve, using the `id` from step 1:
+   ```sql
+   select app.review_driver('<id>', true);
+   ```
+   Their rides become visible, riders with a matching ride alert are told, and
+   the driver gets a notification. To withdraw an approval, pass `false`.
+
+To list drivers without a review (not recommended for a public release):
+```sql
+update app.settings set value = 'false' where key = 'require_driver_review';
+```
 
 ## Checking the database locally
 

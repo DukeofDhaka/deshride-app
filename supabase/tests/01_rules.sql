@@ -32,6 +32,42 @@ select public.upsert_my_profile('{"name":"Nusrat","phone":"01811000000","bio":"c
 select pg_temp.as_user(:'C');
 select public.upsert_my_profile('{"name":"Cyrus","phone":"01911000000"}');
 
+-- Driver review (0008): submitting an NID doesn't verify it, and an
+-- unreviewed driver's rides are hidden and can't be booked.
+do $$ begin
+  assert (select verified_nid from public.profiles where id = '11111111-1111-1111-1111-111111111111') = false, 'driver approved themselves';
+  assert (select is_driver from public.profiles where id = '11111111-1111-1111-1111-111111111111'), 'driver flag missing';
+end $$;
+select pg_temp.as_user(:'C');
+select public.upsert_my_profile('{"name":"Cyrus","phone":"01911000000","driver":{"ownerNid":"5555555555","plate":"X","carColor":"Red"},"verified":{"nid":true}}');
+do $$ begin
+  assert (select verified_nid from public.profiles where id = '33333333-3333-3333-3333-333333333333') = false, 'client set verified_nid';
+  assert public.my_driver_status() = 'pending', 'status should be pending';
+end $$;
+select public.create_ride('{"id":"ride-unlisted01","from":{"name":"Dhaka","district":"Dhaka","lat":23.75,"lng":90.38},
+  "to":{"name":"Sylhet","district":"Sylhet","lat":24.9,"lng":91.87},"departure":"2099-02-01T08:00:00Z","seatsTotal":2,
+  "pricePerSeat":1000,"car":"Axio","luggage":"small"}');
+do $$ begin
+  assert (select count(*) from public.rides where id = 'ride-unlisted01') = 1, 'driver can''t see own pending ride';
+end $$;
+select pg_temp.as_user(:'B');
+do $$ begin
+  assert (select count(*) from public.rides where id = 'ride-unlisted01') = 0, 'unreviewed driver''s ride visible';
+end $$;
+select pg_temp.expect_error($q$select public.request_booking('{"rideId":"ride-unlisted01","seats":1,"payMethod":"cash"}')$q$, 'Ride not found');
+select pg_temp.expect_error($q$select app.review_driver('33333333-3333-3333-3333-333333333333', true)$q$, 'permission denied');
+reset role;
+select app.review_driver('11111111-1111-1111-1111-111111111111', true);
+do $$ begin
+  assert (select count(*) from app.driver_review_queue where id = '33333333-3333-3333-3333-333333333333') = 1, 'C missing from review queue';
+  assert (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111' and kind = 'driverApproved') = 1, 'approval not notified';
+end $$;
+set role authenticated;
+select pg_temp.as_user(:'A');
+do $$ begin
+  assert public.my_driver_status() = 'approved', 'status should be approved';
+end $$;
+
 -- B can't see A's phone, NID or plate; can see their own.
 select pg_temp.as_user(:'B');
 do $$ begin
@@ -144,6 +180,11 @@ end $$;
 -- Completion, rating and no-show ------------------------------------------------------
 set role authenticated;
 select pg_temp.as_user(:'A');
+select pg_temp.expect_error($q$select public.complete_ride('ride-test000001')$q$, 'hasn''t started');
+reset role;
+update public.rides set departure = now() - interval '1 hour' where id = 'ride-test000001';
+set role authenticated;
+select pg_temp.as_user(:'A');
 select public.complete_ride('ride-test000001');
 select public.rate_passenger('bk-test0000b1', 5);
 select pg_temp.expect_error($q$select public.rate_passenger('bk-test0000b1', 4)$q$, 'Already rated');
@@ -168,5 +209,46 @@ set role authenticated;
 select pg_temp.as_user(:'B');
 select pg_temp.expect_error($q$select public.request_booking('{"rideId":"ride-test000009","seats":1,"payMethod":"bkash"}')$q$, 'already left');
 reset role;
+
+-- Cash beta and account deletion (0007).
+\set D '44444444-4444-4444-4444-444444444444'
+\set E '55555555-5555-5555-5555-555555555555'
+set role authenticated;
+select pg_temp.as_user(:'D');
+select public.upsert_my_profile('{"name":"Dina","phone":"01611000000","driver":{"ownerNid":"9876543210","plate":"Dhaka Metro KA 22-3344","carColor":"Red"}}');
+reset role;
+select app.review_driver(:'D', true);
+set role authenticated;
+select pg_temp.as_user(:'D');
+select public.create_ride('{"id":"ride-test000010","from":{"name":"Dhaka","district":"Dhaka","lat":23.75,"lng":90.38},
+  "to":{"name":"Rajshahi","district":"Rajshahi","lat":24.37,"lng":88.6},"departure":"2099-02-01T08:00:00Z","seatsTotal":2,
+  "pricePerSeat":900,"car":"Allion","luggage":"small"}');
+select pg_temp.as_user(:'E');
+select public.upsert_my_profile('{"name":"Emon","phone":"01511000000"}');
+select public.request_booking('{"id":"bk-test0000e1","rideId":"ride-test000010","seats":1,"payMethod":"cash"}');
+select public.add_alert('Dhaka', 'Rajshahi', 'al-test0000e1');
+-- The driver deletes their account: the ride is cancelled and the rider told.
+select pg_temp.as_user(:'D');
+select public.update_booking_status('bk-test0000e1', 'accepted');
+select public.delete_my_account();
+reset role;
+do $$ begin
+  assert (select pay_method from public.bookings where id = 'bk-test0000e1') = 'cash', 'cash booking not stored';
+  assert (select status from public.rides where id = 'ride-test000010') = 'cancelled', 'ride not cancelled on delete';
+  assert (select status from public.bookings where id = 'bk-test0000e1') = 'cancelled', 'booking not cancelled on delete';
+  assert exists (select 1 from public.notifications where user_id = '55555555-5555-5555-5555-555555555555' and kind = 'rideCancelled'), 'rider not told';
+  assert not exists (select 1 from public.profiles_private where id = '44444444-4444-4444-4444-444444444444'), 'private row kept';
+  assert (select name from public.profiles where id = '44444444-4444-4444-4444-444444444444') = 'Deleted user', 'profile not anonymised';
+  assert (select driver->>'plate' from public.rides where id = 'ride-test000010') is null, 'plate kept in ride snapshot';
+end $$;
+-- The rider deletes theirs: alerts go, name is anonymised.
+set role authenticated;
+select pg_temp.as_user(:'E');
+select public.delete_my_account();
+reset role;
+do $$ begin
+  assert not exists (select 1 from public.ride_alerts where user_id = '55555555-5555-5555-5555-555555555555'), 'alerts kept';
+  assert (select guest_name from public.bookings where id = 'bk-test0000e1') = 'Deleted user', 'guest name kept';
+end $$;
 
 select 'ALL RULE CHECKS PASSED' as result;

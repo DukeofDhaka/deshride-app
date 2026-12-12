@@ -1,7 +1,9 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { getPaymentMethod } from "../data/paymentMethods";
 import { formatBDT } from "../lib/geo";
 import { bookingFare, getBooking, getProfile, getRide } from "../lib/store";
+import { PAYMENTS_LIVE } from "../data/paymentMethods";
 import { useTranslation } from "../i18n";
 import { PayInAppNotice } from "../components/PayInAppNotice";
 
@@ -34,7 +36,11 @@ export function ReceiptPage() {
       key: booking.payStatus === "refunded" ? "stepRefunded" : "stepReleased",
       done: booking.payStatus === "released" || booking.payStatus === "refunded"
     }
-  ];
+  ].filter(
+    // In the cash beta there is no payout step after the trip: "trip done"
+    // is the end, unless the booking was cancelled.
+    (s) => PAYMENTS_LIVE || s.key !== "stepReleased"
+  );
 
   return (
     <section className="page">
@@ -52,6 +58,7 @@ export function ReceiptPage() {
             </h2>
             <p className="detail-note">
               {new Date(ride.departure).toLocaleString(locale, {
+                timeZone: RIDE_TIME_ZONE,
                 weekday: "long",
                 day: "numeric",
                 month: "long",

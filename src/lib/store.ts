@@ -1,6 +1,7 @@
 // Local-first data layer. Every read/write goes through this module so the
 // UI never touches storage directly — swapping in a real backend later means
 // reimplementing these functions against an API, nothing else.
+import { backendConfigured } from "./backend/client";
 import type {
   Booking,
   BookingStatus,
@@ -15,8 +16,8 @@ import type {
   UserReport
 } from "../types";
 import { useSyncExternalStore } from "react";
-import type { PaymentMethodId } from "../data/paymentMethods";
-import { localDateKey } from "./time";
+import { PAYMENTS_LIVE, type PaymentMethodId } from "../data/paymentMethods";
+import { rideDateKey, rideDayOffset, rideDeparture } from "./time";
 import { segmentFare, stopTimes } from "./geo";
 import { censorPhoneNumbers, guardMessage, SPLIT_WINDOW_MS } from "./contactGuard";
 
@@ -83,8 +84,22 @@ export interface RemoteHooks {
 
 let remote: RemoteHooks | null = null;
 
+// Writes made while a configured backend isn't connected yet (still signing
+// in, or no network when the app opened) wait here, on the phone, and go out
+// in order once it connects, instead of being lost.
+const OUTBOX_KEY = "deshride.outbox.v1";
+
+export function pendingOutbox(): number {
+  return load<unknown[]>(OUTBOX_KEY, []).length;
+}
+
 export function setRemote(hooks: RemoteHooks | null) {
   remote = hooks;
+  if (!hooks) return;
+  const waiting = load<{ op: string; args: Record<string, unknown> }[]>(OUTBOX_KEY, []);
+  if (waiting.length === 0) return;
+  localStorage.removeItem(OUTBOX_KEY);
+  for (const w of waiting) pushRemote(w.op, w.args);
 }
 
 export function isOnline(): boolean {
@@ -92,7 +107,13 @@ export function isOnline(): boolean {
 }
 
 function pushRemote(op: string, args: Record<string, unknown> = {}) {
-  if (!remote) return;
+  if (!remote) {
+    if (backendConfigured()) {
+      const waiting = load<unknown[]>(OUTBOX_KEY, []);
+      localStorage.setItem(OUTBOX_KEY, JSON.stringify([...waiting, { op, args }]));
+    }
+    return;
+  }
   const r = remote;
   r.call(op, args).catch((err: unknown) => {
     r.refresh();
@@ -103,6 +124,33 @@ function pushRemote(op: string, args: Record<string, unknown> = {}) {
       // no window (tests)
     }
   });
+}
+
+export const ACCOUNT_DELETE_NOT_CONNECTED = "not-connected";
+
+// Deletes the account: on the server (which cancels upcoming trips, removes
+// private details and the sign-in) and then everything DeshRide keeps on this
+// phone. Throws if the server refuses, so the person can try again.
+export async function deleteMyAccount(): Promise<void> {
+  // With a backend configured but not connected yet (still signing in, or
+  // offline), clearing the phone would leave the server account behind.
+  if (backendConfigured() && !remote) {
+    throw new Error(ACCOUNT_DELETE_NOT_CONNECTED);
+  }
+  if (remote) {
+    await remote.call("delete_my_account", {});
+  }
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith("deshride.")) keys.push(k);
+  }
+  for (const k of keys) localStorage.removeItem(k);
+  try {
+    sessionStorage.clear();
+  } catch {
+    // ignore
+  }
 }
 
 // The sync layer writes server rows into the cache through this.
@@ -234,7 +282,7 @@ export function searchRides(params: {
   seats?: number;
 }): Ride[] {
   return listUpcomingRides().filter((r) => {
-    if (params.date && localDateKey(r.departure) !== params.date) return false;
+    if (params.date && rideDateKey(r.departure) !== params.date) return false;
     if (params.seats && seatsLeft(r) < params.seats) return false;
     return routeMatches(r, params.fromDistrict, params.toDistrict);
   });
@@ -284,7 +332,7 @@ export function createRide(input: NewRide): Ride {
       rating: rep.avg,
       trips: getStats().driverTrips,
       accent: "#2f6f64",
-      verified: Boolean(profile.driver),
+      verified: driverStatus() === "approved",
       plate: profile.driver?.plate,
       carColor: profile.driver?.carColor,
       photo: profile.photo,
@@ -321,7 +369,7 @@ export function createRide(input: NewRide): Ride {
 }
 
 // Post the same trip on several dates at once (weekly commuters, Eid runs).
-// `dates` are local YYYY-MM-DD keys; the time of day comes from input.departure.
+// `dates` are Bangladesh YYYY-MM-DD keys; the time of day comes from input.departure.
 export const MAX_SERIES_DATES = 10;
 
 export function createRideSeries(input: NewRide, dates: string[]): Ride[] {
@@ -330,9 +378,7 @@ export function createRideSeries(input: NewRide, dates: string[]): Ride[] {
   const base = new Date(input.departure);
   const seriesId = unique.length > 1 ? uid("series") : undefined;
   return unique.map((key) => {
-    const [y, m, d] = key.split("-").map(Number);
-    const dep = new Date(base);
-    dep.setFullYear(y, m - 1, d);
+    const dep = rideDayOffset(base, key);
     return createRide({ ...input, departure: dep.toISOString(), seriesId });
   });
 }
@@ -351,11 +397,12 @@ export function cancelRideSeries(seriesId: string): number {
 // Weekly dates on the chosen weekdays (0 = Sunday) from start to end inclusive.
 export function weeklyDates(start: string, end: string, weekdays: number[]): string[] {
   const out: string[] = [];
-  const d = new Date(`${start}T12:00:00`);
-  const last = new Date(`${end}T12:00:00`);
+  // Date-only calendar arithmetic; no dependence on a device's DST.
+  const d = new Date(start);
+  const last = new Date(end);
   while (d <= last && out.length < MAX_SERIES_DATES) {
-    if (weekdays.includes(d.getDay())) out.push(localDateKey(d));
-    d.setDate(d.getDate() + 1);
+    if (weekdays.includes(d.getUTCDay())) out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
 }
@@ -487,8 +534,9 @@ export function confirmRelease(bookingId: string) {
 // auto-releases fares whose 24-hour confirmation window has passed, and
 // queues "trip tomorrow" reminders. A backend would run this on a schedule.
 export function sweepLifecycle(now = Date.now()) {
-  // Online, the server runs this on a schedule (app.sweep_lifecycle).
-  if (remote) return;
+  // With a backend, the server runs this on a schedule (app.sweep_lifecycle),
+  // and demo drivers never answer requests on a real phone.
+  if (remote || backendConfigured()) return;
   simulateDemoDrivers(now);
   const bookings = allBookings();
   const expired: Booking[] = [];
@@ -783,10 +831,9 @@ function spot(name: string, district: string, lat: number, lng: number, note?: s
 }
 
 function departureAt(daysFromNow: number, hour: number, minute: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysFromNow);
-  d.setHours(hour, minute, 0, 0);
-  return d.toISOString();
+  const day = rideDateKey(new Date(Date.now() + daysFromNow * 86_400_000));
+  const time = [hour, minute].map((n) => String(n).padStart(2, "0")).join(":");
+  return rideDeparture(day, time).toISOString();
 }
 
 // The demo drivers seeded on a fresh device. In on-device demo mode they also
@@ -798,8 +845,9 @@ export function ensureSeed() {
   // Create the local profile up front, so pages never create it mid-render
   // (that write would repaint other subscribed components during a render).
   getProfile();
-  // Online, demo rides come from the server (supabase/seed.sql).
-  if (remote) return;
+  // With a backend, rides come from the server only, even before it has
+  // connected: a real phone must never show (or book) made-up demo drivers.
+  if (remote || backendConfigured()) return;
   if (!localStorage.getItem(KEYS.rides)) {
     saveRides(seedTemplates());
     return;
@@ -817,7 +865,7 @@ export function ensureSeed() {
         r.status === "active" &&
         Date.parse(r.departure) > now
     );
-    if (!hasUpcoming) fresh.push({ ...tpl, id: `${tpl.id}-${localDateKey(tpl.departure)}` });
+    if (!hasUpcoming) fresh.push({ ...tpl, id: `${tpl.id}-${rideDateKey(tpl.departure)}` });
   }
   if (fresh.length > 0) saveRides([...rides.filter((r) => !fresh.some((f) => f.id === r.id)), ...fresh]);
 }
@@ -975,6 +1023,21 @@ export function liveDriverRating(ride: Ride): number | null {
   return driverRating(ride.driver.id).avg ?? ride.driver.rating;
 }
 
+// Driver review (supabase/migrations/0008). Online, a new driver's rides stay
+// hidden from riders until DeshRide has checked their NID and plate. The
+// on-device demo has no reviewer, so a demo driver counts as approved.
+export const DRIVER_STATUS_KEY = "deshride.driver-status.v1";
+export type DriverStatus = "none" | "pending" | "approved" | "listed";
+
+export function driverStatus(): DriverStatus {
+  const profile = load<Profile | null>(KEYS.profile, null);
+  if (!profile?.driver) return "none";
+  if (!backendConfigured()) return "approved";
+  const s = load<DriverStatus | null>(DRIVER_STATUS_KEY, null);
+  // Just submitted and not pulled yet: the server starts every driver in review.
+  return s && s !== "none" ? s : "pending";
+}
+
 // Online, ratings and reliability are computed by the server (the raw rows
 // aren't visible to other users) and cached here per user id.
 export const TRUST_KEY = "deshride.trust.v1";
@@ -1027,7 +1090,7 @@ export function earnedBadges(): string[] {
   const profile = getProfile();
   const { avg, count } = driverRating(profile.id);
   const badges: string[] = [];
-  if (profile.driver) badges.push("badgeVerifiedDriver");
+  if (profile.driver && driverStatus() === "approved") badges.push("badgeVerifiedDriver");
   if (s.driverTrips + s.guestTrips >= 1) badges.push("badgeFirstTrip");
   if (s.driverTrips >= 5) badges.push("badgeFiveTrips");
   if (instantBookUnlocked()) badges.push("badgeInstantBook");
@@ -1114,7 +1177,9 @@ export type NotificationKind =
   | "alertMatch"
   | "seatOffer"
   | "rideCancelled"
-  | "bookingCancelled";
+  | "bookingCancelled"
+  | "driverApproved"
+  | "driverNotApproved";
 
 export interface AppNotification {
   id: string;
@@ -1438,7 +1503,7 @@ export function postRideRequest(input: { from: Spot; to: Spot; date: string; sea
 }
 
 export function openRideRequests(filter: { from?: string; to?: string } = {}): RideRequest[] {
-  const today = localDateKey(new Date());
+  const today = rideDateKey(new Date());
   const blocked = new Set(blockedIds());
   return allRideRequests()
     .filter(
@@ -1468,7 +1533,7 @@ export function matchingRidesForRequest(req: RideRequest): Ride[] {
     (r) =>
       r.driver.id === me &&
       r.status === "active" &&
-      localDateKey(r.departure) === req.date &&
+      rideDateKey(r.departure) === req.date &&
       seatsLeft(r) >= req.seats &&
       routeMatches(r, req.from.district, req.to.district)
   );
@@ -1505,8 +1570,9 @@ export function closeRideRequest(requestId: string) {
 // --- money: fare breakdown, receipts, earnings -----------------------------------
 // Riders pay the listed fare and nothing more; DeshRide's 12% commission comes
 // out of the driver's side when escrow releases (docs/feasibility/05 §4).
+// In the cash beta the driver is paid directly, so DeshRide takes nothing.
 
-export const COMMISSION_RATE = 0.12;
+export const COMMISSION_RATE = PAYMENTS_LIVE ? 0.12 : 0;
 
 export function fareBreakdown(booking: Booking, ride: Ride): { gross: number; commission: number; driverNet: number } {
   const gross = bookingFare(booking, ride) * booking.seats;

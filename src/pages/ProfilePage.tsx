@@ -7,6 +7,7 @@ import {
   blockedPeople,
   containsPhoneNumber,
   currentLevel,
+  driverStatus,
   earnedBadges,
   getProfile,
   getStats,
@@ -22,10 +23,12 @@ import {
   useStoreValue
 } from "../lib/store";
 import { readAndResize } from "../lib/image";
+import { DriverReviewNotice } from "../components/DriverReviewNotice";
 import { useTranslation } from "../i18n";
 import { Avatar } from "../components/Avatar";
 import { DriverTrustStats } from "../components/DriverTrustStats";
 import { Icon } from "../components/Icons";
+import { DeleteAccount } from "../components/DeleteAccount";
 
 const DEFAULT_PREFS: TravelPrefs = { chat: "some", music: true, pets: false, ac: true };
 
@@ -98,11 +101,12 @@ export function ProfilePage() {
                 <Icon name="tick" size={12} /> {t("phoneVerifiedBadge")}
               </span>
             )}
-            {profile.driver && (
+            {profile.driver && driverStatus() === "approved" && (
               <span className="chip chip--good">
                 <Icon name="shield" size={12} /> {t("verifiedDriver")}
               </span>
             )}
+            {profile.driver && <DriverReviewNotice compact />}
           </div>
         </div>
       </div>
@@ -377,6 +381,7 @@ export function ProfilePage() {
             <h2>{t("yourData")}</h2>
             <p className="detail-note">{t("profileDataNote")}</p>
           </div>
+          <DeleteAccount />
         </aside>
       </div>
     </section>

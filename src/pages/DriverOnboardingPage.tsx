@@ -1,4 +1,6 @@
+import { PAYMENTS_LIVE } from "../data/paymentMethods";
 import { useState } from "react";
+import { backendConfigured } from "../lib/backend/client";
 import { Link, useNavigate } from "react-router-dom";
 import {
   clearRideDraft,
@@ -67,7 +69,7 @@ export function DriverOnboardingPage() {
       setError(t("errorColor"));
       return;
     }
-    if (payoutNumber.trim() && payoutNumber.replace(/\D/g, "").length < 11) {
+    if (PAYMENTS_LIVE && payoutNumber.trim() && payoutNumber.replace(/\D/g, "").length < 11) {
       setError(t("errorPayoutNumber"));
       return;
     }
@@ -82,11 +84,13 @@ export function DriverOnboardingPage() {
         plate: plate.trim(),
         carColor: carColor.trim(),
         carPhoto,
-        payoutMethod,
-        payoutNumber: (payoutNumber.trim() || phone.trim()) || undefined,
+        payoutMethod: PAYMENTS_LIVE ? payoutMethod : undefined,
+        payoutNumber: PAYMENTS_LIVE ? (payoutNumber.trim() || phone.trim()) || undefined : undefined,
         completedAt: new Date().toISOString()
       },
-      verified: { ...profile.verified, nid: true, licence: true }
+      // Online, only DeshRide's review marks the NID as checked (migration
+      // 0008); the on-device demo has no reviewer.
+      verified: backendConfigured() ? profile.verified : { ...profile.verified, nid: true, licence: true }
     });
 
     const pendingRide = loadRideDraft();
@@ -210,6 +214,8 @@ export function DriverOnboardingPage() {
             </p>
           </div>
 
+          {/* Riders pay cash in the beta, so there is no payout to set up. */}
+          {PAYMENTS_LIVE && (<>
           <div className="search-card__row">
             <div className="field">
               <label className="field__label" htmlFor="ob-payout-method">
@@ -240,6 +246,7 @@ export function DriverOnboardingPage() {
             </div>
           </div>
           <p className="field__hint">{t("payoutHint")}</p>
+          </>)}
 
           {error && <p className="form-error">{error}</p>}
 

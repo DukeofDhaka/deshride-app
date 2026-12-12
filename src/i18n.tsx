@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { extraStrings } from './i18n-extra';
 import { riderStrings } from './i18n-rider';
+import { cashStrings } from './i18n-cash';
+import { launchStrings } from './i18n-launch';
+import { PAYMENTS_LIVE } from './data/paymentMethods';
 
 type Language = 'bn' | 'en';
 
@@ -94,6 +97,7 @@ const translations: Record<Language, Record<string, string>> = {
     pickupNotePlaceholder: 'ঠিক কোথা থেকে? যেমন: কলাবাগান বাসস্ট্যান্ড, গেট ২',
     dropoffNotePlaceholder: 'ঠিক কোথায় নামবেন? যেমন: জিইসি মোড়',
     departureTime: 'ছাড়ার সময়',
+    rideTimeZone: 'বাংলাদেশ সময়',
     seatCount: 'কয়টি সিট',
     pricePerSeatTaka: 'সিট প্রতি ভাড়া (৳)',
     fareSuggestion: '~{km} কিমি · {duration}। এই রুটে এসি বাস ≈ {busFare} — এর নিচে রাখলেই সিট ভরবে। পরামর্শ: {low}–{high}। দাম আপনার হাতে।',
@@ -349,6 +353,7 @@ const translations: Record<Language, Record<string, string>> = {
     pickupNotePlaceholder: 'Exact pickup? e.g. Kalabagan Bus Stand, Gate 2',
     dropoffNotePlaceholder: 'Exact drop-off? e.g. GEC Circle',
     departureTime: 'Departure time',
+    rideTimeZone: 'Bangladesh time',
     seatCount: 'Seats available',
     pricePerSeatTaka: 'Fare per seat (৳)',
     fareSuggestion: '~{km} km · {duration}. AC bus on this route is about {busFare}; pricing below it helps fill seats. Suggested: {low}–{high}. You control the price.',
@@ -527,6 +532,13 @@ Object.assign(translations.bn, extraStrings.bn);
 Object.assign(translations.en, extraStrings.en);
 Object.assign(translations.bn, riderStrings.bn);
 Object.assign(translations.en, riderStrings.en);
+Object.assign(translations.bn, launchStrings.bn);
+Object.assign(translations.en, launchStrings.en);
+// Cash beta wording replaces the escrow wording until in-app payments go live.
+if (!PAYMENTS_LIVE) {
+  Object.assign(translations.bn, cashStrings.bn);
+  Object.assign(translations.en, cashStrings.en);
+}
 
 const TranslationContext = createContext<TranslationContextType | undefined>(undefined);
 
@@ -588,3 +600,6 @@ export function useTranslation() {
   }
   return context;
 }
+
+// The merged dictionaries, for wording checks in tests.
+export const translationsForTests = translations;

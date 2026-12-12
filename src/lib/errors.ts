@@ -16,7 +16,10 @@ const KNOWN: Record<string, string> = {
   "request not found": "errRequestGone",
   "booking not found": "errRequestGone",
   "this chat is closed": "errChatClosed",
-  "message is empty": "errMessageEmpty"
+  "message is empty": "errMessageEmpty",
+  "this trip hasn't started yet": "errTripNotStarted",
+  "not connected": "errNotConnected",
+  "your driver profile is still being checked": "errDriverInReview"
 };
 
 export function errorKey(message: string): string | null {

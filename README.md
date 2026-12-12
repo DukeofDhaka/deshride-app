@@ -48,8 +48,10 @@ Payments are still simulated: escrow states are enforced, but no money moves yet
 
 ## Run locally
 
+Use Node.js 22.13 or later in the Node 22 line (the same major as CI).
+
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

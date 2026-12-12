@@ -1,4 +1,9 @@
-export type PaymentMethodId = "bkash" | "nagad" | "card";
+export type PaymentMethodId = "bkash" | "nagad" | "card" | "cash";
+
+// No payment gateway is connected yet, so by default riders pay the driver in
+// cash at pickup and the app shows no bKash, Nagad or card options. Set
+// VITE_PAYMENTS_LIVE=true only once real in-app payments work.
+export const PAYMENTS_LIVE = import.meta.env.VITE_PAYMENTS_LIVE === "true";
 
 export interface PaymentMethod {
   id: PaymentMethodId;
@@ -10,7 +15,7 @@ export interface PaymentMethod {
   confirmationNoteKey: string;
 }
 
-// Every method settles into escrow: DeshRide holds the fare when the driver
+// With live payments, every method settles into escrow: DeshRide holds the fare when the driver
 // accepts, and releases it to the driver only after the trip completes.
 export const PAYMENT_METHODS: PaymentMethod[] = [
   {
@@ -43,6 +48,21 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   }
 ];
 
+export const CASH_METHOD: PaymentMethod = {
+  id: "cash",
+  label: "নগদ টাকা",
+  labelKey: "paymentCashLabel",
+  hint: "পিকআপের সময় ড্রাইভারকে",
+  hintKey: "paymentCashHint",
+  confirmationNote: "পিকআপের সময় অ্যাপে দেখানো ভাড়াটাই ড্রাইভারকে নগদ টাকায় দিন। আগে থেকে কোনো টাকা পাঠাবেন না।",
+  confirmationNoteKey: "paymentCashConfirmation"
+};
+
+// The methods a rider can choose when booking.
+export const BOOKABLE_METHODS: PaymentMethod[] = PAYMENTS_LIVE ? PAYMENT_METHODS : [CASH_METHOD];
+export const DEFAULT_PAY_METHOD: PaymentMethodId = BOOKABLE_METHODS[0].id;
+
 export function getPaymentMethod(id: string | null): PaymentMethod {
-  return PAYMENT_METHODS.find((method) => method.id === id) ?? PAYMENT_METHODS[0];
+  if (id === "cash") return CASH_METHOD;
+  return PAYMENT_METHODS.find((method) => method.id === id) ?? BOOKABLE_METHODS[0];
 }

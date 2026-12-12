@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { useState } from "react";
 import type { Ride } from "../types";
 import { useTranslation } from "../i18n";
@@ -7,6 +8,7 @@ import { Icon } from "./Icons";
 // family, and reach Bangladesh's national emergency line (999) in one tap.
 export function tripShareText(ride: Ride, language: string, t: (k: string, v?: Record<string, string | number>) => string): string {
   const when = new Date(ride.departure).toLocaleString(language === "bn" ? "bn-BD" : "en-GB", {
+    timeZone: RIDE_TIME_ZONE,
     weekday: "short",
     day: "numeric",
     month: "short",

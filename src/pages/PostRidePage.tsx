@@ -19,7 +19,7 @@ import {
   weeklyDates
 } from "../lib/store";
 import { useTranslation } from "../i18n";
-import { todayKey, tomorrowKey } from "../lib/time";
+import { rideDeparture, todayKey, tomorrowKey } from "../lib/time";
 
 const RULE_OPTIONS = [
   "ruleNoSmoking",
@@ -132,7 +132,8 @@ export function PostRidePage() {
       setError(t("errorCar"));
       return;
     }
-    if (Date.parse(`${date}T${time}:00`) <= Date.now()) {
+    const outbound = rideDeparture(date, time);
+    if (!Number.isFinite(outbound.getTime()) || outbound.getTime() <= Date.now()) {
       setError(t("errorPastTime"));
       return;
     }
@@ -143,17 +144,17 @@ export function PostRidePage() {
     }
     // A return trip is offered only for a single ride, not a series.
     const wantsReturn = withReturn && repeat === "none";
-    if (wantsReturn && !returnDate) {
+    const returning = wantsReturn ? rideDeparture(returnDate, returnTime) : undefined;
+    if (returning && !Number.isFinite(returning.getTime())) {
       setError(t("errorReturnDate"));
       return;
     }
-    if (wantsReturn && Date.parse(`${returnDate}T${returnTime}:00`) <= Date.parse(`${date}T${time}:00`)) {
+    if (returning && returning.getTime() <= outbound.getTime()) {
       setError(t("errorReturnBeforeOutbound"));
       return;
     }
-    const returnDeparture = wantsReturn
-      ? new Date(`${returnDate}T${returnTime}:00`).toISOString()
-      : undefined;
+    const departure = outbound.toISOString();
+    const returnDeparture = returning?.toISOString();
     if (driverName.trim() !== profile.name) {
       saveProfile({ ...profile, name: driverName.trim() });
     }
@@ -162,7 +163,6 @@ export function PostRidePage() {
     // First-time drivers finish their driver profile before the ride goes live.
     if (!profile.driver) {
       const cleanStops = stops.filter((s): s is Spot => Boolean(s));
-      const departure = new Date(`${date}T${time}:00`).toISOString();
       const rideInput = {
         from,
         to,
@@ -181,7 +181,6 @@ export function PostRidePage() {
       return;
     }
 
-    const departure = new Date(`${date}T${time}:00`).toISOString();
     const cleanStops = stops.filter((s): s is Spot => Boolean(s));
     const rideInput = {
       from: from!,
@@ -283,7 +282,7 @@ export function PostRidePage() {
             </div>
             <div className="field">
               <label className="field__label" htmlFor="post-time">
-                {t("departureTime")}
+                {t("departureTime")} ({t("rideTimeZone")})
               </label>
               <input
                 id="post-time"
@@ -479,7 +478,7 @@ export function PostRidePage() {
               </div>
               <div className="field">
                 <label className="field__label" htmlFor="post-return-time">
-                  {t('returnTime')}
+                  {t('returnTime')} ({t('rideTimeZone')})
                 </label>
                 <input
                   id="post-return-time"
