@@ -84,8 +84,22 @@ export interface RemoteHooks {
 
 let remote: RemoteHooks | null = null;
 
+// Writes made while a configured backend isn't connected yet (still signing
+// in, or no network when the app opened) wait here, on the phone, and go out
+// in order once it connects, instead of being lost.
+const OUTBOX_KEY = "deshride.outbox.v1";
+
+export function pendingOutbox(): number {
+  return load<unknown[]>(OUTBOX_KEY, []).length;
+}
+
 export function setRemote(hooks: RemoteHooks | null) {
   remote = hooks;
+  if (!hooks) return;
+  const waiting = load<{ op: string; args: Record<string, unknown> }[]>(OUTBOX_KEY, []);
+  if (waiting.length === 0) return;
+  localStorage.removeItem(OUTBOX_KEY);
+  for (const w of waiting) pushRemote(w.op, w.args);
 }
 
 export function isOnline(): boolean {
@@ -93,7 +107,13 @@ export function isOnline(): boolean {
 }
 
 function pushRemote(op: string, args: Record<string, unknown> = {}) {
-  if (!remote) return;
+  if (!remote) {
+    if (backendConfigured()) {
+      const waiting = load<unknown[]>(OUTBOX_KEY, []);
+      localStorage.setItem(OUTBOX_KEY, JSON.stringify([...waiting, { op, args }]));
+    }
+    return;
+  }
   const r = remote;
   r.call(op, args).catch((err: unknown) => {
     r.refresh();
@@ -514,8 +534,9 @@ export function confirmRelease(bookingId: string) {
 // auto-releases fares whose 24-hour confirmation window has passed, and
 // queues "trip tomorrow" reminders. A backend would run this on a schedule.
 export function sweepLifecycle(now = Date.now()) {
-  // Online, the server runs this on a schedule (app.sweep_lifecycle).
-  if (remote) return;
+  // With a backend, the server runs this on a schedule (app.sweep_lifecycle),
+  // and demo drivers never answer requests on a real phone.
+  if (remote || backendConfigured()) return;
   simulateDemoDrivers(now);
   const bookings = allBookings();
   const expired: Booking[] = [];
@@ -824,8 +845,9 @@ export function ensureSeed() {
   // Create the local profile up front, so pages never create it mid-render
   // (that write would repaint other subscribed components during a render).
   getProfile();
-  // Online, demo rides come from the server (supabase/seed.sql).
-  if (remote) return;
+  // With a backend, rides come from the server only, even before it has
+  // connected: a real phone must never show (or book) made-up demo drivers.
+  if (remote || backendConfigured()) return;
   if (!localStorage.getItem(KEYS.rides)) {
     saveRides(seedTemplates());
     return;
