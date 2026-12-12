@@ -74,6 +74,8 @@ async function postRide(page, { from, to, days, time, seats, price, note }) {
   log('ride posted, number in note hidden:', rideId);
   await until(driver, 'ID check notice', async () => /ID check in progress/.test(await driver.locator('main').innerText()));
   log('driver is told their ID is being checked');
+  assert.equal(await driver.locator('.verified-tick').count(), 0, 'no verified tick before the ID check');
+  log('no verified tick before approval');
 
   // ---------------------------------------------------------------- review
   console.log('Riders only see the ride once DeshRide approves the driver');

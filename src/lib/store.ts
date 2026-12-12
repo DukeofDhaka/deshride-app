@@ -332,7 +332,7 @@ export function createRide(input: NewRide): Ride {
       rating: rep.avg,
       trips: getStats().driverTrips,
       accent: "#2f6f64",
-      verified: Boolean(profile.driver),
+      verified: driverStatus() === "approved",
       plate: profile.driver?.plate,
       carColor: profile.driver?.carColor,
       photo: profile.photo,
