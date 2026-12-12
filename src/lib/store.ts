@@ -16,7 +16,7 @@ import type {
 } from "../types";
 import { useSyncExternalStore } from "react";
 import type { PaymentMethodId } from "../data/paymentMethods";
-import { localDateKey } from "./time";
+import { rideDateKey, rideDayOffset, rideDeparture } from "./time";
 import { segmentFare, stopTimes } from "./geo";
 import { censorPhoneNumbers, guardMessage, SPLIT_WINDOW_MS } from "./contactGuard";
 
@@ -234,7 +234,7 @@ export function searchRides(params: {
   seats?: number;
 }): Ride[] {
   return listUpcomingRides().filter((r) => {
-    if (params.date && localDateKey(r.departure) !== params.date) return false;
+    if (params.date && rideDateKey(r.departure) !== params.date) return false;
     if (params.seats && seatsLeft(r) < params.seats) return false;
     return routeMatches(r, params.fromDistrict, params.toDistrict);
   });
@@ -321,7 +321,7 @@ export function createRide(input: NewRide): Ride {
 }
 
 // Post the same trip on several dates at once (weekly commuters, Eid runs).
-// `dates` are local YYYY-MM-DD keys; the time of day comes from input.departure.
+// `dates` are Bangladesh YYYY-MM-DD keys; the time of day comes from input.departure.
 export const MAX_SERIES_DATES = 10;
 
 export function createRideSeries(input: NewRide, dates: string[]): Ride[] {
@@ -330,9 +330,7 @@ export function createRideSeries(input: NewRide, dates: string[]): Ride[] {
   const base = new Date(input.departure);
   const seriesId = unique.length > 1 ? uid("series") : undefined;
   return unique.map((key) => {
-    const [y, m, d] = key.split("-").map(Number);
-    const dep = new Date(base);
-    dep.setFullYear(y, m - 1, d);
+    const dep = rideDayOffset(base, key);
     return createRide({ ...input, departure: dep.toISOString(), seriesId });
   });
 }
@@ -351,11 +349,12 @@ export function cancelRideSeries(seriesId: string): number {
 // Weekly dates on the chosen weekdays (0 = Sunday) from start to end inclusive.
 export function weeklyDates(start: string, end: string, weekdays: number[]): string[] {
   const out: string[] = [];
-  const d = new Date(`${start}T12:00:00`);
-  const last = new Date(`${end}T12:00:00`);
+  // Date-only calendar arithmetic; no dependence on a device's DST.
+  const d = new Date(start);
+  const last = new Date(end);
   while (d <= last && out.length < MAX_SERIES_DATES) {
-    if (weekdays.includes(d.getDay())) out.push(localDateKey(d));
-    d.setDate(d.getDate() + 1);
+    if (weekdays.includes(d.getUTCDay())) out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
 }
@@ -783,10 +782,9 @@ function spot(name: string, district: string, lat: number, lng: number, note?: s
 }
 
 function departureAt(daysFromNow: number, hour: number, minute: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysFromNow);
-  d.setHours(hour, minute, 0, 0);
-  return d.toISOString();
+  const day = rideDateKey(new Date(Date.now() + daysFromNow * 86_400_000));
+  const time = [hour, minute].map((n) => String(n).padStart(2, "0")).join(":");
+  return rideDeparture(day, time).toISOString();
 }
 
 // The demo drivers seeded on a fresh device. In on-device demo mode they also
@@ -817,7 +815,7 @@ export function ensureSeed() {
         r.status === "active" &&
         Date.parse(r.departure) > now
     );
-    if (!hasUpcoming) fresh.push({ ...tpl, id: `${tpl.id}-${localDateKey(tpl.departure)}` });
+    if (!hasUpcoming) fresh.push({ ...tpl, id: `${tpl.id}-${rideDateKey(tpl.departure)}` });
   }
   if (fresh.length > 0) saveRides([...rides.filter((r) => !fresh.some((f) => f.id === r.id)), ...fresh]);
 }
@@ -1438,7 +1436,7 @@ export function postRideRequest(input: { from: Spot; to: Spot; date: string; sea
 }
 
 export function openRideRequests(filter: { from?: string; to?: string } = {}): RideRequest[] {
-  const today = localDateKey(new Date());
+  const today = rideDateKey(new Date());
   const blocked = new Set(blockedIds());
   return allRideRequests()
     .filter(
@@ -1468,7 +1466,7 @@ export function matchingRidesForRequest(req: RideRequest): Ride[] {
     (r) =>
       r.driver.id === me &&
       r.status === "active" &&
-      localDateKey(r.departure) === req.date &&
+      rideDateKey(r.departure) === req.date &&
       seatsLeft(r) >= req.seats &&
       routeMatches(r, req.from.district, req.to.district)
   );

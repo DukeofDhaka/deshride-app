@@ -19,7 +19,7 @@ import { DISTRICTS, findNearest, type SearchOrigin } from "../data/gazetteer";
 import { localeFor, timeOf } from "../components/RideCard";
 import { BD_BOUNDS, formatBDT } from "../lib/geo";
 import { useTranslation } from "../i18n";
-import { todayKey, tomorrowKey } from "../lib/time";
+import { RIDE_TIME_ZONE, todayKey, tomorrowKey } from "../lib/time";
 
 function HeroArt({ label }: { label: string }) {
   return (
@@ -222,6 +222,7 @@ export function HomePage() {
                 </strong>
                 <span>
                   {new Date(nextTrip.ride.departure).toLocaleDateString(localeFor(language), {
+                    timeZone: RIDE_TIME_ZONE,
                     weekday: "short",
                     day: "numeric",
                     month: "short"

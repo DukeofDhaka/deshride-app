@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { Link } from "react-router-dom";
 import { formatBDT } from "../lib/geo";
 import { COMMISSION_RATE, driverEarnings, getProfile } from "../lib/store";
@@ -56,7 +57,7 @@ export function EarningsPage() {
                   <strong>
                     {l.ride.from.name} → {l.ride.to.name}
                   </strong>{" "}
-                  · {new Date(l.ride.departure).toLocaleDateString(locale, { day: "numeric", month: "short" })} ·{" "}
+                  · {new Date(l.ride.departure).toLocaleDateString(locale, { timeZone: RIDE_TIME_ZONE, day: "numeric", month: "short" })} ·{" "}
                   {l.booking.guestName}
                   <br />
                   <span className="request-meta">

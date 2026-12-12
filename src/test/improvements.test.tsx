@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import App from '../App';
 import { TranslationProvider } from '../i18n';
 import * as store from '../lib/store';
-import { localDateKey } from '../lib/time';
+import { rideDateKey, rideDeparture } from '../lib/time';
 import { seedAcceptedBooking } from './helpers';
 import type { Ride } from '../types';
 
@@ -44,11 +44,11 @@ function newRide(overrides: Partial<store.NewRide> = {}): Ride {
 
 describe('Part A fixes', () => {
   it('finds a 05:00 Dhaka departure on its local date, not the UTC date', () => {
-    const early = inDays(2, 5);
+    const early = rideDeparture(rideDateKey(new Date(Date.now() + 2 * 86_400_000)), "05:00");
     const ride = newRide({ departure: early.toISOString() });
     // 05:00 in Dhaka (UTC+6) is 23:00 the previous day in UTC.
-    expect(early.toISOString().slice(0, 10)).not.toBe(localDateKey(early));
-    const found = store.searchRides({ fromDistrict: 'Dhaka', toDistrict: 'Chattogram', date: localDateKey(early) });
+    expect(early.toISOString().slice(0, 10)).not.toBe(rideDateKey(early));
+    const found = store.searchRides({ fromDistrict: 'Dhaka', toDistrict: 'Chattogram', date: rideDateKey(early) });
     expect(found.map((r) => r.id)).toContain(ride.id);
   });
 

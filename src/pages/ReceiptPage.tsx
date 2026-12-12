@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { getPaymentMethod } from "../data/paymentMethods";
 import { formatBDT } from "../lib/geo";
@@ -52,6 +53,7 @@ export function ReceiptPage() {
             </h2>
             <p className="detail-note">
               {new Date(ride.departure).toLocaleString(locale, {
+                timeZone: RIDE_TIME_ZONE,
                 weekday: "long",
                 day: "numeric",
                 month: "long",
