@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { friendlyError } from "../lib/errors";
@@ -25,6 +26,7 @@ import { PayInAppNotice } from "../components/PayInAppNotice";
 
 function formatDeparture(iso: string, language: string): string {
   return new Date(iso).toLocaleString(localeFor(language), {
+    timeZone: RIDE_TIME_ZONE,
     weekday: "long",
     day: "numeric",
     month: "long",

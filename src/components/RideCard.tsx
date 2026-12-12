@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { Link } from "react-router-dom";
 import type { Ride } from "../types";
 import { estimateDuration, formatBDT, routeKm, stopTimes } from "../lib/geo";
@@ -13,11 +14,12 @@ export function localeFor(language: string): string {
 
 export function timeOf(iso: string, language: string): string {
   // 24-hour clock keeps the time column narrow and unambiguous in both scripts.
-  return new Date(iso).toLocaleTimeString(localeFor(language), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return new Date(iso).toLocaleTimeString(localeFor(language), { timeZone: RIDE_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 export function dateOf(iso: string, language: string): string {
   return new Date(iso).toLocaleDateString(localeFor(language), {
+    timeZone: RIDE_TIME_ZONE,
     weekday: "short",
     day: "numeric",
     month: "short"

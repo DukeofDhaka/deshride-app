@@ -1,3 +1,4 @@
+import { RIDE_TIME_ZONE } from "../lib/time";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { getPaymentMethod } from "../data/paymentMethods";
@@ -85,6 +86,7 @@ export function TripPage() {
   const canRate = booking.payStatus === "releasing" && !booking.noShow;
   const rated = justRated ?? booking.rating ?? null;
   const day = new Date(ride.departure).toLocaleDateString(localeFor(language), {
+    timeZone: RIDE_TIME_ZONE,
     weekday: "long",
     day: "numeric",
     month: "long"

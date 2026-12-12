@@ -15,7 +15,7 @@ import {
   useStoreValue
 } from "../lib/store";
 import { formatBDT } from "../lib/geo";
-import { todayKey, tomorrowKey } from "../lib/time";
+import { RIDE_TIME_ZONE, todayKey, tomorrowKey } from "../lib/time";
 import { useTranslation } from "../i18n";
 
 function districtSpot(name: string | null): Spot | null {
@@ -74,6 +74,7 @@ function RequestCard({ req, onMessage }: { req: RideRequest; onMessage: (m: stri
               >
                 {t("offerMyRide", {
                   time: new Date(ride.departure).toLocaleTimeString(lang === "bn" ? "bn-BD" : "en-GB", {
+                    timeZone: RIDE_TIME_ZONE,
                     hour: "2-digit",
                     minute: "2-digit",
                     hourCycle: "h23"
